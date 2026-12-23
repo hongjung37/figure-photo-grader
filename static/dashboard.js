@@ -541,12 +541,16 @@ function updateBatchSelectBarUI() {
   if (bar) bar.style.display = isBatchSelectMode ? 'flex' : 'none';
   if (toggleBtn) {
     toggleBtn.classList.toggle('active', isBatchSelectMode);
-    toggleBtn.textContent = isBatchSelectMode ? `☑️ 선택 모드 중 (${selectedBatchIds.size}장)` : '☑️ 사진 선택·컬렉션 정리';
+    toggleBtn.textContent = isBatchSelectMode ? `선택 중 (${selectedBatchIds.size}장)` : '선택·정리';
   }
   if (countEl) countEl.textContent = String(selectedBatchIds.size);
 
   const reanalyzeBtn = document.getElementById('btn-batch-reanalyze');
   const reanalyzeLabel = document.getElementById('btn-batch-reanalyze-label');
+  const compareBtn = document.getElementById('btn-batch-compare');
+  if (compareBtn) {
+    compareBtn.style.display = selectedBatchIds.size === 2 ? 'inline-flex' : 'none';
+  }
   if (reanalyzeBtn) {
     const hasSelection = selectedBatchIds.size > 0;
     reanalyzeBtn.disabled = !hasSelection;
@@ -559,6 +563,19 @@ function updateBatchSelectBarUI() {
       : '선택한 사진 일괄 재평가';
   }
 }
+
+function compareSelectedPair() {
+  const ids = Array.from(selectedBatchIds || []);
+  if (ids.length !== 2) {
+    alert('비교할 사진 2장을 선택해 주세요.');
+    return;
+  }
+  toggleBatchSelectMode(false);
+  if (typeof openCompareWithPair === 'function') {
+    openCompareWithPair(ids[0], ids[1]);
+  }
+}
+window.compareSelectedPair = compareSelectedPair;
 
 function toggleBatchSelectMode(forceState) {
   isBatchSelectMode = (typeof forceState === 'boolean') ? forceState : !isBatchSelectMode;
@@ -1812,19 +1829,39 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
+  const pickerModal = document.getElementById('compare-picker-modal');
+  const pickerOpen = pickerModal && pickerModal.style.display === 'flex';
+  const detailModal = document.getElementById('detail-modal');
+  const detailOpen = detailModal && detailModal.style.display === 'flex';
+
   if (e.key === 'Escape') {
+    if (pickerOpen && typeof closeComparePicker === 'function') {
+      closeComparePicker();
+      return;
+    }
     if (typeof closeDetailModal === 'function') closeDetailModal();
     if (typeof closeUsageModal === 'function') closeUsageModal();
     if (typeof closeUploadModal === 'function') closeUploadModal();
     if (typeof closeModelSettingsModal === 'function') closeModelSettingsModal();
     if (typeof closeTournamentModal === 'function') closeTournamentModal();
+  } else if (window.currentView === 'compare' && !detailOpen && !pickerOpen) {
+    if (e.key === 'ArrowRight' || e.key === 'k') {
+      if (typeof stepCompareFilmstrip === 'function') stepCompareFilmstrip(1);
+    } else if (e.key === 'ArrowLeft' || e.key === 'j') {
+      if (typeof stepCompareFilmstrip === 'function') stepCompareFilmstrip(-1);
+    } else if (e.key === 's' || e.key === 'S' || e.key === 'x' || e.key === 'X') {
+      if (typeof swapCompareSlots === 'function') swapCompareSlots();
+    } else if (e.key === 'a' || e.key === 'A') {
+      if (typeof openComparePicker === 'function') openComparePicker('a');
+    } else if (e.key === 'b' || e.key === 'B') {
+      if (typeof openComparePicker === 'function') openComparePicker('b');
+    }
   } else if (e.key === 'ArrowRight' || e.key === 'k') {
     if (typeof navigateDetail === 'function') navigateDetail(1);
   } else if (e.key === 'ArrowLeft' || e.key === 'j') {
     if (typeof navigateDetail === 'function') navigateDetail(-1);
   } else if (e.key === ' ' || e.code === 'Space') {
-    const modal = document.getElementById('detail-modal');
-    if (modal && modal.style.display === 'flex') {
+    if (detailOpen) {
       e.preventDefault();
       if (typeof toggleZoom === 'function') toggleZoom();
     }

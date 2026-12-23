@@ -108,6 +108,7 @@
         </select>
         <button type="button" class="upload-btn" style="padding:4px 10px;font-size:0.75rem;background:#4f46e5;" onclick="applyBatchAddToCollection()">📥 선택 사진 담기</button>
         <button type="button" id="btn-batch-remove-from-col" class="upload-btn" style="display:none;padding:4px 10px;font-size:0.75rem;background:#e11d48;" onclick="applyBatchRemoveFromCurrentCollection()">📤 현재 컬렉션에서 제외</button>
+        <button type="button" id="btn-batch-compare" class="upload-btn" style="padding:4px 10px;font-size:0.75rem;display:none;" onclick="compareSelectedPair()" title="선택한 2장을 즉시 1:1 비교 뷰로 엽니다.">1:1 비교</button>
         <button type="button" id="btn-batch-reanalyze" class="upload-btn" style="padding:4px 11px;font-size:0.75rem;background:#0d9488;display:inline-flex;align-items:center;gap:4px;" onclick="openBatchReanalyzeModal()">
           <span>🔄</span> <span id="btn-batch-reanalyze-label">선택한 사진 일괄 재평가</span>
         </button>
@@ -285,17 +286,63 @@
 
   <!-- Comparison View -->
   <div class="compare-container" id="compare-view">
-    <div class="compare-selectors">
-      <div>
-        <label style="font-weight:700;font-size:0.88rem;display:block;margin-bottom:6px;">비교 사진 A (기준컷)</label>
-        <select class="select-input" id="comp-a-select" style="width:100%" onchange="updateComparison()"></select>
-      </div>
-      <div>
-        <label style="font-weight:700;font-size:0.88rem;display:block;margin-bottom:6px;">비교 사진 B (비교컷)</label>
-        <select class="select-input" id="comp-b-select" style="width:100%" onchange="updateComparison()"></select>
-      </div>
-    </div>
+    <!-- Hidden selects preserved for compatibility & state sync -->
+    <select class="select-input" id="comp-a-select" onchange="updateComparison()" style="display:none;" aria-hidden="true"></select>
+    <select class="select-input" id="comp-b-select" onchange="updateComparison()" style="display:none;" aria-hidden="true"></select>
+
+    <!-- Visual Slot Bar + Swap + Quick Burst Pairs -->
+    <div id="compare-toolbar" class="ed-cmp-toolbar"></div>
+
+    <!-- Side-by-side Compare Columns -->
     <div class="compare-columns" id="compare-content"></div>
+
+    <!-- Horizontal Filmstrip for fast ← / → Culling -->
+    <div id="compare-filmstrip-wrap" class="ed-cmp-strip-wrap">
+      <div class="ed-cmp-strip-head">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <span class="ed-cmp-strip-title">필름스트립</span>
+          <div class="ed-seg-group" role="group" aria-label="키보드 이동 대상">
+            <button type="button" id="cmp-target-a" class="toggle-logic-btn" onclick="setCompareActiveSlot('a')">A 변경</button>
+            <button type="button" id="cmp-target-b" class="toggle-logic-btn active" onclick="setCompareActiveSlot('b')">B 변경 (A 고정)</button>
+          </div>
+        </div>
+        <div class="ed-cmp-strip-hints">
+          <span><kbd class="kbd-key">←</kbd> <kbd class="kbd-key">→</kbd> 이전/다음</span>
+          <span><kbd class="kbd-key">S</kbd> A⇄B 교체</span>
+          <span><kbd class="kbd-key">A</kbd> / <kbd class="kbd-key">B</kbd> 피커</span>
+        </div>
+      </div>
+      <div id="compare-filmstrip" class="ed-cmp-strip"></div>
+    </div>
+  </div>
+
+  <!-- Visual 1:1 Compare Photo Picker Modal -->
+  <div class="modal-overlay" id="compare-picker-modal" onclick="closeComparePicker(event)">
+    <div class="modal-content ed-cmp-picker-content" onclick="event.stopPropagation()">
+      <button class="close-btn" onclick="closeComparePicker()">&times;</button>
+      <div class="ed-cmp-picker-head">
+        <div>
+          <h3 id="cmp-picker-title" class="ed-cmp-picker-title">비교 사진 선택</h3>
+          <p class="ed-cmp-picker-sub">썸네일을 클릭하면 즉시 슬롯에 반영됩니다.</p>
+        </div>
+      </div>
+      <div class="ed-cmp-picker-controls">
+        <input type="text" id="cmp-picker-search" class="select-input ed-cmp-picker-search" placeholder="파일명 검색..." oninput="renderComparePickerGrid()">
+        <div class="ed-seg-group" id="cmp-picker-filters">
+          <button type="button" class="toggle-logic-btn active" data-cmp-filter="all" onclick="setComparePickerFilter('all')">전체</button>
+          <button type="button" class="toggle-logic-btn" data-cmp-filter="burst" onclick="setComparePickerFilter('burst')">연사만</button>
+          <button type="button" class="toggle-logic-btn" data-cmp-filter="top" onclick="setComparePickerFilter('top')">8.0+</button>
+          <button type="button" class="toggle-logic-btn" data-cmp-filter="rated" onclick="setComparePickerFilter('rated')">내 점수</button>
+        </div>
+        <select id="cmp-picker-sort" class="select-input slim-select" onchange="renderComparePickerGrid()">
+          <option value="score_desc">AI 점수 높은 순</option>
+          <option value="captured_desc">최신 촬영 순</option>
+          <option value="newest">최신 분석 순</option>
+          <option value="name">파일명 순</option>
+        </select>
+      </div>
+      <div id="cmp-picker-grid" class="ed-cmp-picker-grid"></div>
+    </div>
   </div>
 
   <!-- Tag Insights View (방안 A) -->
