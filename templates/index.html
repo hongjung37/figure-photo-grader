@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>피규어 포토 그레이더 — Culling & Review 대시보드</title>
 <link rel="stylesheet" href="/static/dashboard.css">
+<link rel="stylesheet" href="/static/editorial.css">
 <script>
   (function() {
     try {
       const saved = localStorage.getItem('theme');
-      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-      if (saved === 'dark' || (!saved && prefersDark)) {
+      if (saved === 'dark') {
         document.documentElement.classList.add('darkroom');
       }
     } catch(e) {}
@@ -19,61 +19,79 @@
 </head>
 <body>
 
-<header>
-  <div class="top-bar">
-    <h1>피규어 포토 그레이더 <span>PRO GRADER</span></h1>
-    <div class="stats-bar">
-      <div>총 사진 <strong id="total-count">0</strong>장</div>
-      <div>평균 점수 <strong id="avg-score">0.0</strong>점</div>
-      <div>우수(7.0+) <strong id="good-count">0</strong>장</div>
+<header class="ed-header" id="ed-header">
+  <div class="ed-topbar">
+    <nav class="ed-nav view-tabs" aria-label="주요 보기">
+      <button class="tab-btn active" id="tab-gallery" onclick="switchView('gallery')">갤러리</button>
+      <button class="tab-btn" id="tab-compare" onclick="switchView('compare')">1:1 비교</button>
+      <button class="tab-btn" id="tab-insights" onclick="switchView('insights')">인사이트</button>
+      <button class="tab-btn" id="tab-timeline" onclick="switchView('timeline')">타임라인</button>
+    </nav>
+
+    <div class="ed-brand-wrap">
+      <h1>피규어 포토 그레이더 <span class="ed-brand-sub">Archive</span></h1>
+      <div class="stats-bar">
+        <div>사진 <strong id="total-count">0</strong>장</div>
+        <div>평균 <strong id="avg-score">0.0</strong>점</div>
+        <div>우수(7.0+) <strong id="good-count">0</strong>장</div>
+      </div>
     </div>
-    <div style="display:flex;gap:10px;align-items:center;">
-      <button class="upload-btn theme-toggle-btn" id="theme-toggle-btn" style="background:#334155;" onclick="toggleTheme()" title="다크룸 모드 전환">🌙 다크룸</button>
-      <button class="upload-btn" style="background:#0284c7;" onclick="openBlindRatingModal()" title="AI 점수를 가린 채 무작위 사진 평가">🎯 블라인드 내 점수</button>
-      <button class="upload-btn" style="background:#f59e0b;" onclick="openTournamentModal()">🏆 블라인드 토너먼트 (B-3)</button>
-      <button class="upload-btn" style="background:#0d9488;" onclick="exportAllXmp(this)">📥 라이트룸 XMP 내보내기</button>
-      <button class="upload-btn" style="background:#6366f1;" onclick="openModelSettingsModal()">⚙️ 모델 설정</button>
-      <button class="upload-btn" style="background:#475569;" onclick="openUsageModal()">📊 API 사용량</button>
-      <button class="upload-btn" onclick="openUploadModal()">+ 새 사진 분석하기</button>
+
+    <div class="ed-actions">
+      <button class="ed-btn-icon theme-toggle-btn" id="theme-toggle-btn" onclick="toggleTheme()" title="다크룸 모드 전환" aria-label="테마 전환">◐</button>
+      <div class="ed-menu-wrap" id="ed-tools-menu-wrap">
+        <button type="button" class="ed-btn-ghost" onclick="toggleToolsMenu(event)">도구 ▾</button>
+        <div class="ed-menu-panel" id="ed-tools-menu-panel">
+          <button type="button" class="ed-menu-item" id="tab-blind-rating" onclick="closeToolsMenu(); openBlindRatingModal()">
+            <span>🎯 블라인드 채점</span><small>Blind</small>
+          </button>
+          <button type="button" class="ed-menu-item" id="tab-tournament" onclick="closeToolsMenu(); openTournamentModal()">
+            <span>🏆 블라인드 토너먼트</span><small>B-3</small>
+          </button>
+          <div class="ed-menu-divider"></div>
+          <button type="button" class="ed-menu-item" onclick="closeToolsMenu(); exportAllXmp(this)">
+            <span>📥 라이트룸 XMP 내보내기</span><small>.xmp</small>
+          </button>
+          <button type="button" class="ed-menu-item" onclick="closeToolsMenu(); openModelSettingsModal()">
+            <span>⚙️ AI 모델 설정</span><small>Model</small>
+          </button>
+          <button type="button" class="ed-menu-item" onclick="closeToolsMenu(); openUsageModal()">
+            <span>📊 API 사용량</span><small>Stats</small>
+          </button>
+        </div>
+      </div>
+      <button class="upload-btn ed-btn-primary" onclick="openUploadModal()">+ 사진 분석</button>
     </div>
   </div>
 </header>
 
-<main class="main-container">
+<main class="main-container ed-mosaic-mode" id="main-container">
   <div class="controls slim-controls">
-    <!-- ROW 1: Global Scope (Collections + Date Trigger) & View Mode Tabs -->
+    <!-- ROW 1: Global Scope (Collections + Date Trigger) & Quick Batch Controls -->
     <div id="date-scope-panel" class="slim-toolbar-row slim-row-top">
       <div id="collection-scope-row" class="slim-scope-left">
-        <span class="slim-section-label">🗂️ 컬렉션:</span>
+        <span class="slim-section-label">컬렉션</span>
         <div id="collection-scope-chips" style="display:inline-flex;gap:4px;flex-wrap:wrap;align-items:center;"></div>
-        <button type="button" class="filter-btn collection-chip-btn slim-btn" style="color:#4f46e5;border-color:#c7d2fe;background:rgba(79,70,229,0.08);" onclick="createNewCollectionPrompt()" title="새 컬렉션(앨범) 만들기">+ 새 컬렉션</button>
+        <button type="button" class="filter-btn collection-chip-btn slim-btn" onclick="createNewCollectionPrompt()" title="새 컬렉션(앨범) 만들기">+ 새 컬렉션</button>
 
         <div id="collection-manage-btns" style="display:none;align-items:center;gap:4px;">
-          <button type="button" class="filter-btn collection-chip-btn slim-btn" style="color:#0284c7;" onclick="renameActiveCollectionPrompt()" title="현재 선택된 컬렉션 이름 변경">✏️ 이름변경</button>
-          <button type="button" class="filter-btn collection-chip-btn slim-btn" style="color:#e11d48;border-color:#fecdd3;" onclick="deleteActiveCollectionConfirm()" title="컬렉션만 삭제 (원본 사진 및 분석 기록은 유지됨)">🗑️ 삭제</button>
+          <button type="button" class="filter-btn collection-chip-btn slim-btn" onclick="renameActiveCollectionPrompt()" title="현재 선택된 컬렉션 이름 변경">이름변경</button>
+          <button type="button" class="filter-btn collection-chip-btn slim-btn" style="color:var(--neg) !important;" onclick="deleteActiveCollectionConfirm()" title="컬렉션만 삭제 (원본 사진 및 분석 기록은 유지됨)">삭제</button>
         </div>
-
-        <button type="button" id="btn-toggle-batch-select" class="filter-btn collection-chip-btn slim-btn" style="color:#0d9488;border-color:#99f6e4;" onclick="toggleBatchSelectMode()" title="사진을 다중 선택하여 컬렉션에 일괄 추가/제외">☑️ 사진 선택·컬렉션 정리</button>
 
         <span class="slim-divider"></span>
 
         <!-- Date Scope Drawer Trigger Button -->
         <button type="button" id="btn-toggle-date-drawer" class="filter-btn slim-btn date-drawer-trigger" onclick="toggleDateScopeDrawer()">
-          <span>📅</span>
           <span id="date-drawer-label">전체 기간</span>
-          <span id="date-drawer-arrow" style="font-size:0.7rem;opacity:0.8;">▾</span>
+          <span id="date-drawer-arrow" style="font-size:0.68rem;opacity:0.75;">▾</span>
         </button>
-        <button type="button" id="btn-clear-date-scope" class="filter-btn date-preset-btn slim-btn" style="display:none;color:#ef4444;border-color:#fca5a5;background:#fff5f5;font-weight:700;" onclick="clearDateScope()" title="기간 필터 초기화">✕ 기간 해제</button>
+        <button type="button" id="btn-clear-date-scope" class="filter-btn date-preset-btn slim-btn" style="display:none;color:var(--neg);border-color:var(--line);" onclick="clearDateScope()" title="기간 필터 초기화">✕ 기간 해제</button>
         <span id="active-date-scope-summary" class="slim-scope-summary" style="display:none;"></span>
       </div>
 
-      <div class="view-tabs slim-view-tabs">
-        <button class="tab-btn active" id="tab-gallery" onclick="switchView('gallery')">갤러리 뷰</button>
-        <button class="tab-btn" id="tab-compare" onclick="switchView('compare')">1:1 비교(Culling)</button>
-        <button class="tab-btn" id="tab-tournament" onclick="openTournamentModal()" style="background:#fef3c7;border-color:#fde68a;color:#b45309;font-weight:700;">🏆 블라인드 토너먼트</button>
-        <button class="tab-btn" id="tab-blind-rating" onclick="openBlindRatingModal()" style="background:#e0f2fe;border-color:#bae6fd;color:#0369a1;font-weight:700;">🎯 블라인드 채점</button>
-        <button class="tab-btn" id="tab-insights" onclick="switchView('insights')">📊 태그·화각 인사이트</button>
-        <button class="tab-btn" id="tab-timeline" onclick="switchView('timeline')">📈 성장 타임라인</button>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button type="button" id="btn-toggle-batch-select" class="filter-btn collection-chip-btn slim-btn" style="border-color:var(--line) !important;" onclick="toggleBatchSelectMode()" title="사진을 다중 선택하여 컬렉션 정리 및 일괄 재평가">선택·정리</button>
       </div>
     </div>
 
@@ -153,12 +171,12 @@
 
         <!-- Collapsible Advanced Filter Drawer Toggle -->
         <button type="button" id="btn-toggle-adv-filters" class="filter-btn slim-btn adv-filter-trigger" onclick="toggleAdvFilterDrawer()">
-          <span>🎛️ 상세 필터 <small style="font-weight:600;opacity:0.85;">(유형·화각·연사·태그)</small></span>
+          <span>필터 <small style="font-weight:400;opacity:0.78;">(유형·화각·연사·태그)</small></span>
           <span id="adv-filter-count-badge" class="adv-filter-badge" style="display:none;">0</span>
-          <span id="adv-filter-arrow" style="font-size:0.7rem;opacity:0.8;">▾</span>
+          <span id="adv-filter-arrow" style="font-size:0.68rem;opacity:0.75;">▾</span>
         </button>
-        <button type="button" id="btn-toggle-hide-excluded" class="filter-btn slim-btn active" style="background:#fef2f2;color:#991b1b;border-color:#fca5a5;font-weight:700;" onclick="toggleHideExcluded()" title="프롬프트 테스트/통계 제외 사진 숨김 토글">
-          <span id="label-hide-excluded">🧪 테스트 숨김 ON</span>
+        <button type="button" id="btn-toggle-hide-excluded" class="filter-btn slim-btn active" onclick="toggleHideExcluded()" title="프롬프트 테스트/통계 제외 사진 숨김 토글">
+          <span id="label-hide-excluded">테스트 숨김</span>
         </button>
 
         <!-- Inline Active Filter Chips when Drawer is Closed/Open -->
@@ -169,23 +187,25 @@
         </span>
       </div>
 
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto;">
-        <div style="display:inline-flex;gap:5px;align-items:center;">
-          <span class="slim-section-label">정렬:</span>
-          <select class="select-input slim-select" id="sort-select" onchange="renderGallery()">
-            <option value="score_desc">AI 점수 높은 순</option>
-            <option value="score_asc">AI 점수 낮은 순</option>
-            <option value="user_score_desc">👤 내 점수 높은 순</option>
-            <option value="user_score_asc">👤 내 점수 낮은 순</option>
-            <option value="gap_desc">⚖️ AI와 점수 차이 큰 순</option>
-            <option value="newest">최신 분석 순</option>
-            <option value="captured_desc">📷 최신 촬영 순</option>
-            <option value="name">파일명 순</option>
-          </select>
+      <div class="ed-gallery-only" id="ed-gallery-only-controls" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto;">
+        <div class="ed-layout-switch" role="group" aria-label="갤러리 보기 방식">
+          <button type="button" id="btn-layout-mosaic" class="ed-layout-btn active" onclick="setGalleryLayout('mosaic')" title="비율 보존 모자이크 갤러리">모자이크</button>
+          <button type="button" id="btn-layout-cards" class="ed-layout-btn" onclick="setGalleryLayout('cards')" title="점수·비평 카드 보기">리뷰 카드</button>
         </div>
 
-        <button type="button" id="btn-toggle-score-dist" class="filter-btn slim-btn active" onclick="toggleScoreDistPanel()" style="display:inline-flex;align-items:center;gap:5px;font-weight:700;">
-          📊 점수 분포표 <span id="score-dist-toggle-arrow">▴</span>
+        <select class="select-input slim-select" id="sort-select" onchange="renderGallery()" aria-label="정렬 기준">
+          <option value="score_desc">AI 점수 높은 순</option>
+          <option value="score_asc">AI 점수 낮은 순</option>
+          <option value="user_score_desc">내 점수 높은 순</option>
+          <option value="user_score_asc">내 점수 낮은 순</option>
+          <option value="gap_desc">AI와 점수 차이 큰 순</option>
+          <option value="newest">최신 분석 순</option>
+          <option value="captured_desc">최신 촬영 순</option>
+          <option value="name">파일명 순</option>
+        </select>
+
+        <button type="button" id="btn-toggle-score-dist" class="filter-btn slim-btn" onclick="toggleScoreDistPanel()" style="display:inline-flex;align-items:center;gap:5px;">
+          분포표 <span id="score-dist-toggle-arrow">▾</span>
         </button>
       </div>
     </div>
@@ -261,7 +281,7 @@
   <section id="score-dist-panel" class="score-dist-panel"></section>
 
   <!-- Gallery View -->
-  <div class="grid" id="gallery-grid"></div>
+  <div class="grid ed-mosaic-grid" id="gallery-grid"></div>
 
   <!-- Comparison View -->
   <div class="compare-container" id="compare-view">
@@ -764,6 +784,12 @@
     </div>
   </div>
 </div>
+
+<footer class="ed-footer">
+  피규어 포토 그레이더 &nbsp;·&nbsp; Editorial Photo Archive &amp; AI Culling
+</footer>
+
+<button type="button" id="ed-back-top" class="ed-back-top" onclick="window.scrollTo({top:0,behavior:'smooth'})" title="맨 위로" aria-label="맨 위로">↑</button>
 
 <script src="/static/js/api.js"></script>
 <script src="/static/js/tag_filter.js"></script>

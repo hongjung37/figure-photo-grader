@@ -165,8 +165,22 @@ function switchView(mode) {
   if (tabInsights) tabInsights.classList.toggle('active', mode === 'insights');
   if (tabTimeline) tabTimeline.classList.toggle('active', mode === 'timeline');
 
+  const galleryOnlyControls = document.getElementById('ed-gallery-only-controls');
+  if (galleryOnlyControls) {
+    galleryOnlyControls.style.display = mode === 'gallery' ? 'flex' : 'none';
+  }
+  const galleryRowBottom = document.querySelector('.slim-row-bottom');
+  if (galleryRowBottom) {
+    galleryRowBottom.style.display = mode === 'gallery' ? '' : 'none';
+  }
+  const mainContainer = document.getElementById('main-container');
+  if (mainContainer && mainContainer.classList) {
+    const isMosaic = (typeof galleryLayout === 'undefined' ? true : galleryLayout === 'mosaic');
+    mainContainer.classList.toggle('ed-mosaic-mode', mode === 'gallery' && isMosaic);
+  }
+
   if (mode === 'gallery') {
-    if (galleryGrid) galleryGrid.style.display = 'grid';
+    if (galleryGrid) galleryGrid.style.display = '';
     if (compareView) compareView.style.display = 'none';
     if (insightsView) insightsView.style.display = 'none';
     if (timelineView) timelineView.style.display = 'none';
@@ -992,17 +1006,16 @@ function renderGoldenRecipeCard(goldenRecipe) {
   const goldenAvg = (avgScores.reduce((a, b) => a + b, 0) / avgScores.length).toFixed(1);
 
   return `
-    <div style="margin-bottom:22px;padding:18px 22px;background:linear-gradient(135deg, rgba(254,243,199,0.85) 0%, rgba(253,230,138,0.5) 100%);border:1px solid #fde68a;border-radius:16px;box-shadow:0 4px 14px rgba(217,119,6,0.08);">
+    <div class="ed-golden-banner" style="margin-bottom:22px;padding:18px 22px;border-radius:2px;">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
         <div style="display:flex;align-items:center;gap:8px;">
-          <span style="font-size:1.5rem;">🏆</span>
           <div>
-            <h3 style="margin:0;font-size:1.05rem;font-weight:900;color:#92400e;">나의 최고 득점 필승 촬영 공식 (Golden Recipe)</h3>
-            <span style="font-size:0.75rem;color:#b45309;">6대 핵심 촬영 변수 중 가장 높은 평균 평점을 기록한 베스트 세팅 조합</span>
+            <h3 style="margin:0;font-size:0.98rem;font-weight:700;color:var(--ink);">최고 득점 촬영 조합 (Golden Recipe)</h3>
+            <span style="font-size:0.74rem;color:var(--muted);">6대 핵심 촬영 변수 중 가장 높은 평균 평점을 기록한 세팅 조합</span>
           </div>
         </div>
-        <div style="background:#fffbeb;border:1px solid #fcd34d;padding:4px 12px;border-radius:999px;font-size:0.85rem;font-weight:900;color:#b45309;">
-          조합 예상 평점: <span style="font-size:1.1rem;color:#d97706;">${goldenAvg}점</span>
+        <div style="background:var(--paper);border:1px solid var(--line);padding:4px 12px;border-radius:2px;font-size:0.8rem;font-weight:600;color:var(--muted);">
+          예상 평점 <span style="font-size:1.05rem;font-weight:700;color:var(--ink);margin-left:4px;">${goldenAvg}</span>
         </div>
       </div>
 
@@ -1072,11 +1085,11 @@ function renderColorToneMatrix(stats) {
         </div>
       </div>
 
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-        ${renderQuadrant('하이키/쿨톤', '하이키 쿨톤 (청량·화사)', 'High-Key × Cool', '#f0f9ff')}
-        ${renderQuadrant('하이키/웜톤', '하이키 웜톤 (따뜻·온화)', 'High-Key × Warm', '#fefce8')}
-        ${renderQuadrant('로우키/쿨톤', '로우키 쿨톤 (시네마틱·무드)', 'Low-Key × Cool', '#f1f5f9')}
-        ${renderQuadrant('로우키/웜톤', '로우키 웜톤 (다크·빈티지)', 'Low-Key × Warm', '#fff7ed')}
+      <div class="ed-tone-quad-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        ${renderQuadrant('하이키/쿨톤', '하이키 쿨톤 (청량·화사)', 'High-Key × Cool', 'var(--surface)')}
+        ${renderQuadrant('하이키/웜톤', '하이키 웜톤 (따뜻·온화)', 'High-Key × Warm', 'var(--surface)')}
+        ${renderQuadrant('로우키/쿨톤', '로우키 쿨톤 (시네마틱·무드)', 'Low-Key × Cool', 'var(--surface)')}
+        ${renderQuadrant('로우키/웜톤', '로우키 웜톤 (다크·빈티지)', 'Low-Key × Warm', 'var(--surface)')}
       </div>
 
       ${neutral ? `
