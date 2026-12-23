@@ -58,6 +58,10 @@
           <button type="button" class="ed-menu-item" onclick="closeToolsMenu(); openUsageModal()">
             <span>📊 API 사용량</span><small>Stats</small>
           </button>
+          <div class="ed-menu-divider"></div>
+          <button type="button" class="ed-menu-item" onclick="closeToolsMenu(); toggleShortcutHelp()">
+            <span>단축키 안내</span><small>?</small>
+          </button>
         </div>
       </div>
       <button class="upload-btn ed-btn-primary" onclick="openUploadModal()">+ 사진 분석</button>
@@ -828,6 +832,49 @@
           ✅ 확인 및 갤러리 갱신
         </button>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- Keyboard Shortcut Cheatsheet Modal -->
+<div class="modal-overlay" id="shortcut-help-modal" onclick="closeShortcutHelp(event)">
+  <div class="modal-content ed-kbd-modal" onclick="event.stopPropagation()">
+    <button class="close-btn" onclick="closeShortcutHelp()">&times;</button>
+    <h2 class="ed-kbd-modal-title">키보드 단축키</h2>
+    <p class="ed-kbd-modal-sub">마우스 없이 빠르게 선별·비교·평가할 수 있습니다.</p>
+    <div class="ed-kbd-grid">
+      <section class="ed-kbd-group">
+        <h3>갤러리 선택 (다중 선택)</h3>
+        <div class="ed-kbd-row"><span>단일 추가 / 해제</span><span><kbd class="kbd-key">Ctrl</kbd> + 클릭</span></div>
+        <div class="ed-kbd-row"><span>연속 범위 선택</span><span><kbd class="kbd-key">Shift</kbd> + 클릭</span></div>
+        <div class="ed-kbd-row"><span>기존 유지 + 범위 추가</span><span><kbd class="kbd-key">Ctrl</kbd>+<kbd class="kbd-key">Shift</kbd> + 클릭</span></div>
+        <div class="ed-kbd-row"><span>필터된 사진 전체 선택</span><span><kbd class="kbd-key">Ctrl</kbd>+<kbd class="kbd-key">A</kbd></span></div>
+        <div class="ed-kbd-row"><span>선택 해제 / 종료</span><span><kbd class="kbd-key">Esc</kbd></span></div>
+      </section>
+      <section class="ed-kbd-group">
+        <h3>갤러리 탐색 &amp; 빠른 작업</h3>
+        <div class="ed-kbd-row"><span>이전 / 다음 / 상 / 하</span><span><kbd class="kbd-key">←</kbd><kbd class="kbd-key">→</kbd><kbd class="kbd-key">↑</kbd><kbd class="kbd-key">↓</kbd></span></div>
+        <div class="ed-kbd-row"><span>범위 선택 확장</span><span><kbd class="kbd-key">Shift</kbd>+<kbd class="kbd-key">←</kbd>/<kbd class="kbd-key">→</kbd></span></div>
+        <div class="ed-kbd-row"><span>포커스 사진 선택 토글</span><span><kbd class="kbd-key">Space</kbd></span></div>
+        <div class="ed-kbd-row"><span>상세 라이트박스 열기</span><span><kbd class="kbd-key">Enter</kbd></span></div>
+        <div class="ed-kbd-row"><span>2장 선택 시 1:1 비교</span><span><kbd class="kbd-key">C</kbd></span></div>
+      </section>
+      <section class="ed-kbd-group">
+        <h3>상세 라이트박스</h3>
+        <div class="ed-kbd-row"><span>이전 / 다음 사진</span><span><kbd class="kbd-key">←</kbd>/<kbd class="kbd-key">→</kbd> 또는 <kbd class="kbd-key">J</kbd>/<kbd class="kbd-key">K</kbd></span></div>
+        <div class="ed-kbd-row"><span>2.4배 줌 토글</span><span><kbd class="kbd-key">Space</kbd></span></div>
+        <div class="ed-kbd-row"><span>내 점수 빠른 입력</span><span><kbd class="kbd-key">6</kbd>~<kbd class="kbd-key">9</kbd>, <kbd class="kbd-key">0</kbd>(10점)</span></div>
+        <div class="ed-kbd-row"><span>통계 제외 토글</span><span><kbd class="kbd-key">E</kbd></span></div>
+      </section>
+      <section class="ed-kbd-group">
+        <h3>1:1 비교 &amp; 전역 전환</h3>
+        <div class="ed-kbd-row"><span>탭 이동</span><span><kbd class="kbd-key">1</kbd>~<kbd class="kbd-key">4</kbd></span></div>
+        <div class="ed-kbd-row"><span>모자이크 ↔ 리뷰 카드</span><span><kbd class="kbd-key">M</kbd></span></div>
+        <div class="ed-kbd-row"><span>다크룸 ↔ 라이트</span><span><kbd class="kbd-key">D</kbd></span></div>
+        <div class="ed-kbd-row"><span>분포표 / 테스트 숨김</span><span><kbd class="kbd-key">H</kbd> / <kbd class="kbd-key">G</kbd></span></div>
+        <div class="ed-kbd-row"><span>A⇄B 교체 / 피커</span><span><kbd class="kbd-key">S</kbd> / <kbd class="kbd-key">A</kbd>,<kbd class="kbd-key">B</kbd></span></div>
+        <div class="ed-kbd-row"><span>이 안내 열기 / 닫기</span><span><kbd class="kbd-key">?</kbd></span></div>
+      </section>
     </div>
   </div>
 </div>
