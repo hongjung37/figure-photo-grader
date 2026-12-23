@@ -531,6 +531,13 @@ def _format_gemini_error(model: str, exc: Exception) -> RuntimeError:
     return RuntimeError(f"[{model}] Gemini API 호출 중 오류 발생: {err_msg}")
 
 
+def _resolve_thinking_level(model: str) -> str | None:
+    """Return the default thinking level for Gemini 4 models."""
+    if (model or "").strip().lower().startswith("gemini-4"):
+        return "medium"
+    return None
+
+
 def _call_gemini_interaction(
     client: genai.Client,
     model: str,
@@ -567,14 +574,20 @@ def _call_gemini_interaction(
                         api_key=api_key,
                     )
 
+                thinking_level = _resolve_thinking_level(active_model)
                 if cache_name and hasattr(client, "models"):
                     contents = _convert_input_to_contents(input_payload)
                     cleaned_schema = _clean_schema_for_gemini(schema)
-                    config = types.GenerateContentConfig(
-                        cached_content=cache_name,
-                        response_mime_type="application/json",
-                        response_schema=cleaned_schema,
-                    )
+                    config_kwargs: dict[str, Any] = {
+                        "cached_content": cache_name,
+                        "response_mime_type": "application/json",
+                        "response_schema": cleaned_schema,
+                    }
+                    if thinking_level:
+                        config_kwargs["thinking_config"] = types.ThinkingConfig(
+                            thinking_level=types.ThinkingLevel(thinking_level.upper())
+                        )
+                    config = types.GenerateContentConfig(**config_kwargs)
                     resp = client.models.generate_content(
                         model=active_model,
                         contents=contents,
@@ -595,6 +608,8 @@ def _call_gemini_interaction(
                     }
                     if system_instruction:
                         kwargs["system_instruction"] = system_instruction
+                    if thinking_level:
+                        kwargs["generation_config"] = {"thinking_level": thinking_level}
                     interaction = client.interactions.create(**kwargs)
                     output_text = interaction.output_text
                     in_tok, out_tok, cached_tok = _extract_usage(interaction)

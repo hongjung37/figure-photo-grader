@@ -1942,6 +1942,66 @@ class PhotoAnalyzerTests(unittest.TestCase):
         self.assertEqual(out, '{"result": "ok"}')
         gc.clear_explicit_gemini_caches()
 
+    def test_gemini4_hydrogen_uses_medium_thinking_level(self) -> None:
+        from types import SimpleNamespace
+        from google.genai import types
+        from app.services import gemini_client as gc
+
+        self.assertEqual(gc._resolve_thinking_level("gemini-4-hydrogen"), "medium")
+        self.assertIsNone(gc._resolve_thinking_level("gemini-3.5-flash-lite"))
+
+        # Interactions path
+        interaction_client = MagicMock()
+        interaction_client.interactions.create.return_value = SimpleNamespace(
+            output_text='{"ok": true}',
+            usage=None,
+        )
+        # Ensure caches/models are not present so interactions.create is used
+        del interaction_client.caches
+        del interaction_client.models
+
+        gc._call_gemini_interaction(
+            client=interaction_client,
+            model="gemini-4-hydrogen",
+            input_payload=[{"type": "text", "text": "test"}],
+            schema={"type": "object"},
+            task_desc="추론 강도 테스트",
+        )
+        kw = interaction_client.interactions.create.call_args.kwargs
+        self.assertEqual(kw.get("generation_config"), {"thinking_level": "medium"})
+
+        # Explicit cached generate_content path
+        gen_calls = []
+
+        class FakeCaches:
+            def create(self, model, config):
+                return SimpleNamespace(name="cachedContents/h4_1")
+
+        class FakeModels:
+            def generate_content(self, model, contents, config):
+                gen_calls.append(config)
+                return SimpleNamespace(text='{"ok": true}', usage_metadata=None)
+
+        cached_client = SimpleNamespace(
+            caches=FakeCaches(),
+            models=FakeModels(),
+            _force_explicit_cache=True,
+            _api_key="test-key-h4",
+        )
+        gc.clear_explicit_gemini_caches()
+        gc._call_gemini_interaction(
+            client=cached_client,
+            model="gemini-4-hydrogen",
+            input_payload=[{"type": "text", "text": "test"}],
+            schema={"type": "object"},
+            task_desc="캐시 추론 강도 테스트",
+            system_instruction="system prompt",
+        )
+        self.assertEqual(len(gen_calls), 1)
+        self.assertIsNotNone(gen_calls[0].thinking_config)
+        self.assertEqual(gen_calls[0].thinking_config.thinking_level, types.ThinkingLevel.MEDIUM)
+        gc.clear_explicit_gemini_caches()
+
 
 if __name__ == "__main__":
     unittest.main()
