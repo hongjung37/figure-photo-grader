@@ -35,8 +35,17 @@ def save_analysis(
     model: str,
     analysis: PhotoAnalysis,
     thumbnail: bytes | None = None,
+    prompt_version: str | None = None,
+    prompt_hash: str | None = None,
 ) -> int:
     """Persist the privacy-filtered EXIF and validated analysis JSON in SQLite, with lightweight thumbnail."""
+    from app.prompts.grader_prompts import get_grader_prompt_meta
+
+    mode = getattr(analysis, "analysis_mode", "full") or "full"
+    default_ver, default_hash = get_grader_prompt_meta(mode)
+    eff_prompt_version = prompt_version if prompt_version is not None else default_ver
+    eff_prompt_hash = prompt_hash if prompt_hash is not None else default_hash
+
     database = Path(db_path).expanduser()
     database.parent.mkdir(parents=True, exist_ok=True)
     thumb_data = thumbnail if thumbnail is not None else getattr(photo, "thumbnail_bytes", None)
@@ -67,6 +76,8 @@ def save_analysis(
             ("captured_at", "TEXT"),
             ("color_sig", "INTEGER"),
             ("is_excluded", "INTEGER DEFAULT 0"),
+            ("prompt_version", "TEXT"),
+            ("prompt_hash", "TEXT"),
         ):
             if col_name not in existing_cols:
                 try:
@@ -95,8 +106,9 @@ def save_analysis(
         cursor = connection.execute(
             """INSERT INTO photo_analyses (
                 sha256, source_filename, width, height, image_format,
-                model, exif_json, analysis_json, created_at, thumbnail, dhash, captured_at, color_sig
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                model, exif_json, analysis_json, created_at, thumbnail, dhash, captured_at, color_sig,
+                prompt_version, prompt_hash
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 photo.sha256,
                 photo.source_filename,
@@ -111,6 +123,8 @@ def save_analysis(
                 dhash_to_sqlite(dhash_to_save),
                 photo.captured_at,
                 color_sig_to_save,
+                eff_prompt_version,
+                eff_prompt_hash,
             ),
         )
         record_id = int(cursor.lastrowid)
@@ -157,7 +171,7 @@ def get_all_analyses(db_path: Path, max_hamming_dist: int = 15) -> list[dict]:
                       model, exif_json, analysis_json, created_at,
                       lr_advice_json, sns_advice_json, review_status,
                       user_notes, dhash, user_score, captured_at, color_sig,
-                      is_excluded
+                      is_excluded, prompt_version, prompt_hash
                FROM photo_analyses ORDER BY id DESC"""
         ).fetchall()
 
@@ -414,6 +428,8 @@ def _format_analysis_row(
         "height": row["height"],
         "format": row["image_format"],
         "model": row["model"],
+        "prompt_version": row["prompt_version"] if "prompt_version" in row.keys() else None,
+        "prompt_hash": row["prompt_hash"] if "prompt_hash" in row.keys() else None,
         "analysis_mode": analysis_mode,
         "created_at": row["created_at"],
         "captured_at": row["captured_at"] if "captured_at" in row.keys() else None,
@@ -491,16 +507,25 @@ def update_analysis(
     record_id: int,
     model: str,
     analysis: PhotoAnalysis,
+    prompt_version: str | None = None,
+    prompt_hash: str | None = None,
 ) -> dict[str, Any] | None:
     """Update model and complete analysis JSON for an existing record, re-syncing tags."""
+    from app.prompts.grader_prompts import get_grader_prompt_meta
+
+    mode = getattr(analysis, "analysis_mode", "full") or "full"
+    default_ver, default_hash = get_grader_prompt_meta(mode)
+    eff_prompt_version = prompt_version if prompt_version is not None else default_ver
+    eff_prompt_hash = prompt_hash if prompt_hash is not None else default_hash
+
     database = Path(db_path).expanduser()
     ensure_db_columns(database)
     now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
     with closing(get_db_connection(database)) as connection, connection:
         connection.execute("PRAGMA foreign_keys = ON")
         connection.execute(
-            "UPDATE photo_analyses SET model = ?, analysis_json = ?, created_at = ? WHERE id = ?",
-            (model, analysis.model_dump_json(), now_iso, record_id),
+            "UPDATE photo_analyses SET model = ?, analysis_json = ?, created_at = ?, prompt_version = ?, prompt_hash = ? WHERE id = ?",
+            (model, analysis.model_dump_json(), now_iso, eff_prompt_version, eff_prompt_hash, record_id),
         )
         sync_analysis_tags(connection, record_id, analysis.aesthetic_tags)
     return get_analysis_by_id(database, record_id)

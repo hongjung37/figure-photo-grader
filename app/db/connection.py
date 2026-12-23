@@ -159,6 +159,10 @@ def ensure_db_columns(db_path: Path | str, force: bool = False) -> None:
             conn.execute("ALTER TABLE photo_analyses ADD COLUMN color_sig INTEGER")
         if "is_excluded" not in cols:
             conn.execute("ALTER TABLE photo_analyses ADD COLUMN is_excluded INTEGER DEFAULT 0")
+        if "prompt_version" not in cols:
+            conn.execute("ALTER TABLE photo_analyses ADD COLUMN prompt_version TEXT")
+        if "prompt_hash" not in cols:
+            conn.execute("ALTER TABLE photo_analyses ADD COLUMN prompt_hash TEXT")
 
         missing_capture_times = []
         if {"sha256", "image_format", "captured_at"} <= set(cols):

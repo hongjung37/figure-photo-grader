@@ -6,6 +6,7 @@ and per-photo dynamic user prompts, alongside backwards-compatible prompt builde
 
 from __future__ import annotations
 
+import hashlib
 import json
 from typing import Any
 
@@ -14,6 +15,66 @@ from app.models.analysis import (
     AESTHETIC_TAG_OPTIONS,
     FIGURE_CATEGORIES,
 )
+
+# Current grader prompt version label (bump when grading rubric / instructions change).
+GRADER_PROMPT_VERSION = "v6"
+
+# Git-traceable chronological grader prompt history (earliest traceable commit = v1).
+PROMPT_VERSION_HISTORY: tuple[dict[str, str], ...] = (
+    {
+        "version": "v1",
+        "since": "2026-10-14T00:14:15+00:00",
+        "commit": "81f308a",
+        "summary": "초기 장단점·평가기준 분리 및 단일 프롬프트 튜닝",
+    },
+    {
+        "version": "v2",
+        "since": "2026-10-18T11:04:28+00:00",
+        "commit": "beefbba",
+        "summary": "통합 2-Track 심사 체계(스냅/스튜디오) 및 Luna 단독 채점",
+    },
+    {
+        "version": "v3",
+        "since": "2026-11-02T12:39:14+00:00",
+        "commit": "3394995",
+        "summary": "경량(Fast) 선별 모드 추가 및 프롬프트 캐싱 리팩터링",
+    },
+    {
+        "version": "v4",
+        "since": "2026-11-04T16:55:20+00:00",
+        "commit": "31b8119",
+        "summary": "방법 A 스케일 스트레칭 및 Micro-CoT 스키마 정렬",
+    },
+    {
+        "version": "v5",
+        "since": "2026-11-05T12:22:30+00:00",
+        "commit": "f52be55",
+        "summary": "6대 핵심 물리 촬영 레시피 태그 재구조화",
+    },
+    {
+        "version": "v6",
+        "since": "2026-11-05T14:22:46+00:00",
+        "commit": "eed1228",
+        "summary": "9점 쇼트서킷 트랩 수정, 8.3~8.9 버퍼존 복원, 단순 스냅 앵커 가드",
+    },
+)
+
+
+def compute_prompt_hash(prompt_text: str) -> str:
+    """Return short 8-char SHA-256 fingerprint for a grader system prompt."""
+    return hashlib.sha256((prompt_text or "").encode("utf-8")).hexdigest()[:8]
+
+
+def get_grader_prompt_hash(analysis_mode: str = "full") -> str:
+    """Return the active 8-char SHA-256 hash for the requested analysis mode prompt."""
+    mode = (analysis_mode or "full").strip().lower()
+    text = get_fast_grader_system_prompt() if mode == "fast" else get_grader_system_prompt()
+    return compute_prompt_hash(text)
+
+
+def get_grader_prompt_meta(analysis_mode: str = "full") -> tuple[str, str]:
+    """Return (prompt_version, prompt_hash) for the current grader prompt."""
+    return GRADER_PROMPT_VERSION, get_grader_prompt_hash(analysis_mode)
 
 
 def get_fast_grader_system_prompt() -> str:

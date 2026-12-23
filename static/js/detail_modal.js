@@ -314,7 +314,7 @@ function openDetailModal(id) {
       <div style="margin-top:12px;font-size:0.84rem;color:var(--muted)">
         <div><b>해상도:</b> ${item.width} × ${item.height}px (${_escapeDetailHtml(item.format)})</div>
         <div><b>촬영시각:</b> ${_escapeDetailHtml(item.captured_at ? _formatCapturedAt(item.captured_at).replace(/^촬영 /, '') : '정보 없음')}</div>
-        <div><b>분석 모델:</b> <strong style="color:var(--text);">${_escapeDetailHtml(fmtModel(item.model))}</strong> <small>(${_escapeDetailHtml(item.model)})</small> · <b>분석시각:</b> ${_escapeDetailHtml(item.created_at)}</div>
+        <div><b>분석 모델:</b> <strong style="color:var(--text);">${_escapeDetailHtml(fmtModel(item.model))}</strong> <small>(${_escapeDetailHtml(item.model)})</small>${item.prompt_version ? ` · <b>프롬프트:</b> ${_escapeDetailHtml(item.prompt_version)}${item.prompt_hash ? ` <small style="font-family:monospace;">(${_escapeDetailHtml(item.prompt_hash)})</small>` : ''}` : ''} · <b>분석시각:</b> ${_escapeDetailHtml(item.created_at)}</div>
         ${renderExifSummary(item.exif, item.detected_camera_settings)}
       </div>
 
@@ -389,6 +389,11 @@ function openDetailModal(id) {
             <span style="display:inline-flex;align-items:center;gap:4px;font-size:0.78rem;font-weight:700;color:#4f46e5;background:rgba(99,102,241,0.12);border:1px solid rgba(99,102,241,0.3);padding:3px 10px;border-radius:999px;" title="적용된 평가 모델 ID: ${_escapeDetailHtml(item.model)}">
               🤖 ${_escapeDetailHtml(fmtModel(item.model))}
             </span>
+            ${item.prompt_version ? `
+              <span class="ed-card-flag" style="padding:3px 8px;font-size:0.72rem;" title="채점 프롬프트 버전${item.prompt_hash ? ' (SHA-256: ' + _escapeDetailHtml(item.prompt_hash) + ')' : ''}">
+                ${_escapeDetailHtml(item.prompt_version)}${item.prompt_hash ? ` · ${_escapeDetailHtml(item.prompt_hash.slice(0, 6))}` : ''}
+              </span>
+            ` : ''}
             ${isFastItem ? `
               <span style="display:inline-flex;align-items:center;gap:4px;font-size:0.76rem;font-weight:800;color:#b45309;background:#fef3c7;border:1px solid #fde68a;padding:3px 10px;border-radius:999px;" title="대량 선별용 경량 분석 모드">
                 ⚡ 경량 선별본

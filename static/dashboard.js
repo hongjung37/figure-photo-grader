@@ -120,6 +120,7 @@ window.isHideExcluded = isHideExcluded;
 let currentCatFilter = 'all';
 let currentFocalFilter = 'all'; // 'all' | 'wide_24' | 'semi_wide_35' | 'standard_50' | 'portrait_85' | 'tele_100' | 'unknown' | 'mm:<int>'
 let currentModelFilter = 'all'; // 'all' | clean canonical model label
+let currentPromptFilter = 'all'; // 'all' | 'v6' | 'v3' | 'legacy' etc.
 let currentDateBasis = 'smart'; // 'smart' | 'captured' | 'created'
 let currentDatePreset = 'all';  // 'all' | 'today' | '7d' | '30d' | 'this_month' | 'missing_exif' | 'custom' | 'session'
 let currentDateFrom = '';       // 'YYYY-MM-DD'
@@ -997,6 +998,7 @@ function updateDateScopeUI() {
 function applyDateScopeChange() {
   renderCollectionChips();
   renderModelFilterChips();
+  renderPromptFilterChips();
   updateDateScopeUI();
   renderDateSessionChips();
   updateStats();
@@ -1222,6 +1224,7 @@ function renderScoreDistPanel() {
     if (currentCatFilter !== 'all' && item.figure_category !== currentCatFilter) return false;
     if (currentFocalFilter !== 'all' && !matchFocalFilter(item, currentFocalFilter)) return false;
     if (currentModelFilter !== 'all' && getItemModelFilterKey(item) !== currentModelFilter) return false;
+    if (currentPromptFilter !== 'all' && getItemPromptFilterKey(item) !== currentPromptFilter) return false;
     if (currentBurstFilter === 'burst_only' && !item.is_burst) return false;
     if (currentBurstFilter === 'best_only' && item.is_burst && !item.is_best_pick) return false;
     if (typeof selectedTags !== 'undefined' && selectedTags && selectedTags.size > 0 && typeof getAllTagsFromItem === 'function') {
@@ -1381,6 +1384,16 @@ function updateAdvFilterSummaryUI() {
       <span class="active-adv-pill" title="활성 평가 모델 필터">
         <span>${escapeHtml(currentModelFilter)}</span>
         <button type="button" onclick="setModelFilter('all')" title="모델 필터 해제">✕</button>
+      </span>
+    `);
+  }
+
+  if (currentPromptFilter && currentPromptFilter !== 'all') {
+    activeCount += 1;
+    pills.push(`
+      <span class="active-adv-pill" title="활성 프롬프트 버전 필터">
+        <span>${escapeHtml(currentPromptFilter === 'legacy' ? '미기록' : currentPromptFilter)}</span>
+        <button type="button" onclick="setPromptFilter('all')" title="프롬프트 버전 필터 해제">✕</button>
       </span>
     `);
   }
@@ -1551,6 +1564,62 @@ function setModelFilter(modelKey) {
 }
 window.setModelFilter = setModelFilter;
 
+function getItemPromptFilterKey(item) {
+  const ver = item && item.prompt_version ? String(item.prompt_version).trim() : '';
+  return ver || 'legacy';
+}
+window.getItemPromptFilterKey = getItemPromptFilterKey;
+
+function renderPromptFilterChips() {
+  const container = document.getElementById('prompt-filter-chips');
+  if (!container) return;
+
+  const scoped = allData.filter(item => {
+    if (isHideExcluded && item.is_excluded) return false;
+    return matchGlobalScope(item);
+  });
+
+  const counts = new Map();
+  scoped.forEach(item => {
+    const key = getItemPromptFilterKey(item);
+    counts.set(key, (counts.get(key) || 0) + 1);
+  });
+
+  const entries = Array.from(counts.entries()).sort((a, b) => {
+    if (a[0] === 'legacy') return 1;
+    if (b[0] === 'legacy') return -1;
+    const na = parseInt(a[0].replace(/\D/g, ''), 10) || 0;
+    const nb = parseInt(b[0].replace(/\D/g, ''), 10) || 0;
+    return nb - na || a[0].localeCompare(b[0]);
+  });
+
+  let html = `
+    <button type="button" class="filter-btn slim-btn prompt-btn ${currentPromptFilter === 'all' ? 'active' : ''}" data-prompt-val="all" onclick="setPromptFilter('all')">
+      전체 버전 <span style="opacity:0.7;">${scoped.length}</span>
+    </button>
+  `;
+  entries.forEach(([key, cnt]) => {
+    const label = key === 'legacy' ? '미기록' : key;
+    const safeJsKey = key.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    html += `
+      <button type="button" class="filter-btn slim-btn prompt-btn ${currentPromptFilter === key ? 'active' : ''}" data-prompt-val="${escapeHtml(key)}" onclick="setPromptFilter('${safeJsKey}')">
+        ${escapeHtml(label)} <span style="opacity:0.7;">${cnt}</span>
+      </button>
+    `;
+  });
+  container.innerHTML = html;
+}
+window.renderPromptFilterChips = renderPromptFilterChips;
+
+function setPromptFilter(verKey) {
+  currentPromptFilter = verKey || 'all';
+  renderPromptFilterChips();
+  updateAdvFilterSummaryUI();
+  renderScoreDistPanel();
+  renderGallery();
+}
+window.setPromptFilter = setPromptFilter;
+
 function setFocalFilter(focalKey, btn) {
   currentFocalFilter = focalKey || 'all';
   window.currentFocalFilter = currentFocalFilter;
@@ -1593,6 +1662,7 @@ async function loadData() {
   }
   renderCollectionChips();
   renderModelFilterChips();
+  renderPromptFilterChips();
   updateDateScopeUI();
   renderDateSessionChips();
   updateStats();
@@ -1694,7 +1764,7 @@ function setFilter(filter, btn) {
     updateScoreBinFilterBadge();
     renderScoreDistPanel();
   }
-  document.querySelectorAll('.filter-btn:not(.burst-btn):not(.cat-btn):not(.focal-btn):not(.model-btn):not(.date-preset-btn):not(.date-session-chip):not(.collection-chip-btn):not(#btn-toggle-score-dist):not(#btn-toggle-date-drawer):not(#btn-toggle-adv-filters):not(#btn-clear-tag-filter)').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.filter-btn:not(.burst-btn):not(.cat-btn):not(.focal-btn):not(.model-btn):not(.prompt-btn):not(.date-preset-btn):not(.date-session-chip):not(.collection-chip-btn):not(#btn-toggle-score-dist):not(#btn-toggle-date-drawer):not(#btn-toggle-adv-filters):not(#btn-clear-tag-filter)').forEach(b => b.classList.remove('active'));
   if (btn) btn.classList.add('active');
   renderGallery();
 }
@@ -1727,6 +1797,9 @@ function filterList(list) {
 
     // 2-c. Evaluation model filter
     if (currentModelFilter !== 'all' && getItemModelFilterKey(item) !== currentModelFilter) return false;
+
+    // 2-d. Grader prompt version filter
+    if (currentPromptFilter !== 'all' && getItemPromptFilterKey(item) !== currentPromptFilter) return false;
 
     // 3. Burst filter
     if (currentBurstFilter === 'burst_only' && !item.is_burst) return false;
@@ -2271,6 +2344,7 @@ function toggleHideExcluded() {
   window.isHideExcluded = isHideExcluded;
   updateHideExcludedButtonUI();
   renderModelFilterChips();
+  renderPromptFilterChips();
   renderGallery();
   renderScoreDistPanel();
 }
@@ -2308,6 +2382,7 @@ async function toggleExcludeRecord(id, targetState = null) {
     }
     item.is_excluded = newState;
     renderModelFilterChips();
+    renderPromptFilterChips();
     renderGallery(false);
     renderScoreDistPanel();
     if (typeof renderTagInsights === 'function' && window.currentView === 'insights') {
@@ -2351,6 +2426,7 @@ async function applyBatchExclude(isExcluded) {
       if (item) item.is_excluded = isExcluded;
     });
     renderModelFilterChips();
+    renderPromptFilterChips();
     renderGallery(false);
     renderScoreDistPanel();
     if (typeof renderTagInsights === 'function' && window.currentView === 'insights') {
