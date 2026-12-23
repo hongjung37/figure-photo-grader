@@ -212,12 +212,12 @@ function renderSnsCaptionArea(currentAdv, recordId) {
 
   if (!hasCaption) {
     return `
-      <div style="background:white;padding:12px 14px;border-radius:10px;font-size:0.85rem;border:1px solid #e0f2fe;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-        <span style="color:#64748b;">✍️ SNS 감성 캡션과 해시태그가 필요하신가요?</span>
+      <div style="background:var(--paper);padding:12px 14px;border-radius:2px;font-size:0.83rem;border:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <span style="color:var(--muted);">SNS 캡션 및 해시태그 생성</span>
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
           ${capSelectHtml}
-          <button class="filter-btn" style="background:#0284c7;color:white;border-color:#0284c7;padding:5px 12px;font-size:0.78rem;" onclick="requestSnsCaption(${recordId}, this, false)">
-            ✍️ SNS 캡션 & 해시태그 제안 받기
+          <button class="filter-btn" style="padding:5px 12px;font-size:0.76rem;" onclick="requestSnsCaption(${recordId}, this, false)">
+            캡션 제안 받기
           </button>
         </div>
       </div>
@@ -226,28 +226,28 @@ function renderSnsCaptionArea(currentAdv, recordId) {
 
   const hashtags = currentAdv.hashtags || [];
   return `
-    <div style="background:white;padding:12px 14px;border-radius:10px;font-size:0.85rem;border:1px solid #e0f2fe;margin-bottom:8px;">
+    <div style="background:var(--paper);padding:12px 14px;border-radius:2px;font-size:0.83rem;border:1px solid var(--line);margin-bottom:8px;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px;">
         <div style="display:flex;align-items:center;">
-          <b style="color:#0369a1;">✍️ SNS 감성 캡션:</b>
+          <b style="color:var(--ink);">SNS 캡션</b>
           ${usedCapBadge}
         </div>
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
           ${capSelectHtml}
-          <button class="filter-btn" style="padding:2px 8px;font-size:0.74rem;" onclick="requestSnsCaption(${recordId}, this, true)">🔄 다시 생성</button>
-          <button class="filter-btn" style="padding:2px 8px;font-size:0.74rem;" onclick="copyCaption(${recordId}, this)">📋 캡션 복사</button>
+          <button class="filter-btn" style="padding:2px 8px;font-size:0.73rem;" onclick="requestSnsCaption(${recordId}, this, true)">다시 생성</button>
+          <button class="filter-btn" style="padding:2px 8px;font-size:0.73rem;" onclick="copyCaption(${recordId}, this)">복사</button>
         </div>
       </div>
-      <div style="color:#1e293b;white-space:pre-wrap;background:#f8fafc;padding:8px 12px;border-radius:6px;line-height:1.45;">${escapeHtml(currentAdv.social_caption)}</div>
+      <div style="color:var(--ink-body);white-space:pre-wrap;background:var(--surface);padding:9px 12px;border-radius:2px;line-height:1.5;">${escapeHtml(currentAdv.social_caption)}</div>
     </div>
 
-    <div style="background:white;padding:12px 14px;border-radius:10px;font-size:0.85rem;border:1px solid #e0f2fe;">
+    <div style="background:var(--paper);padding:12px 14px;border-radius:2px;font-size:0.83rem;border:1px solid var(--line);">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-        <b style="color:#0369a1;">🏷️ 추천 해시태그:</b>
-        <button class="filter-btn" style="padding:2px 8px;font-size:0.74rem;" onclick="copyHashtags(${recordId}, this)">📋 전체 복사</button>
+        <b style="color:var(--ink);">추천 해시태그</b>
+        <button class="filter-btn" style="padding:2px 8px;font-size:0.73rem;" onclick="copyHashtags(${recordId}, this)">전체 복사</button>
       </div>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;">
-        ${hashtags.map(t => `<span class="tag-pill" style="background:#e0f2fe;color:#0369a1;">${escapeHtml(t)}</span>`).join('')}
+      <div style="display:flex;flex-wrap:wrap;gap:5px;">
+        ${hashtags.map(t => `<span class="tag-pill">${escapeHtml(t)}</span>`).join('')}
       </div>
     </div>
   `;

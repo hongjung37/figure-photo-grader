@@ -1546,9 +1546,17 @@ function openComparePicker(slot) {
   if (title) {
     title.textContent = comparePickerSlot === 'a' ? '사진 A (기준컷) 선택' : '사진 B (비교컷) 선택';
   }
+  const searchEl = document.getElementById('cmp-picker-search');
+  if (searchEl) searchEl.value = '';
+  comparePickerFilter = 'all';
+  const filterWrap = document.getElementById('cmp-picker-filters');
+  if (filterWrap && filterWrap.querySelectorAll) {
+    filterWrap.querySelectorAll('button').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-cmp-filter') === 'all');
+    });
+  }
   if (modal) modal.style.display = 'flex';
   renderComparePickerGrid();
-  const searchEl = document.getElementById('cmp-picker-search');
   if (searchEl && typeof searchEl.focus === 'function') {
     setTimeout(() => searchEl.focus(), 40);
   }
@@ -1666,7 +1674,7 @@ function updateComparison() {
             <h3 class="ed-cmp-col-title">${escapeHtml(item.filename)}</h3>
           </div>
           <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-            <span class="score-grade">${escapeHtml(item.grade || '-')}</span>
+            <span class="score-grade" title="${escapeHtml(item.grade || '-')}">${escapeHtml(typeof formatShortGrade === 'function' ? formatShortGrade(item.grade, item.final_score) : (item.grade || '-'))}</span>
             <button type="button" class="ed-cmp-col-change" onclick="openComparePicker('${slot}')">변경</button>
           </div>
         </div>

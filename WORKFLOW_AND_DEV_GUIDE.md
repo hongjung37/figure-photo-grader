@@ -20,7 +20,7 @@ flowchart TD
     end
 
     subgraph Router ["Multi-LLM Routing Layer (app/services/multi_llm.py)"]
-        Resolver["resolve_task_model() (lite / standard / 3.6 / 3.7 / pro / luna)"]
+        Resolver["resolve_task_model() (lite / standard / pro / hydrogen / luna)"]
         Mode_Switch{"분석 깊이 분기 (Full vs Fast)"}
         Task_Grader["1. 사진 미학 평가 (단독 / 앙상블)"]
         Task_CrossCheck["2. 양방향 크로스체크 (Gemini ↔ OpenAI)"]
@@ -36,7 +36,7 @@ flowchart TD
     end
 
     subgraph Providers ["AI Providers & Models"]
-        Gemini["Google Gemini API (3.1 Lite / 3.5 Lite / 3.6 Flash / 3.7 Flash / 3.8 Flash)"]
+        Gemini["Google Gemini API (3.1 Lite / 3.5 Lite / 3.8 Flash / 4 Hydrogen)"]
         OpenAI["OpenAI API (GPT-6 Luna / GPT-4o)"]
     end
 

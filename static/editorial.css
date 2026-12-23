@@ -3052,3 +3052,176 @@ body.darkroom .ed-timeline-tooltip {
     justify-content: center;
   }
 }
+
+/* ==========================================================================
+   16. Editorial Sub-Modals & Final Monochrome Polish
+   (Tournament, Blind Rating, Detail Lightbox 4th bar & Crop Viewer)
+   ========================================================================== */
+
+/* Calm monochrome 4th score bar (촬영 기술) */
+.score-bar-tech {
+  background: #64748b !important;
+}
+
+body.darkroom .score-bar-tech {
+  background: #8fa3b8 !important;
+}
+
+/* Detail Lightbox Crop Viewer buttons & badges */
+#detail-modal .best-ratio-badge-pill {
+  background: var(--accent) !important;
+  color: var(--accent-contrast) !important;
+  border-radius: 2px !important;
+  font-weight: 600 !important;
+}
+
+#detail-modal #sns-advice-box-section .upload-btn,
+#detail-modal #crop-tip-box .upload-btn,
+#detail-modal #crop-tip-box .filter-btn {
+  border-radius: 2px !important;
+}
+
+/* Calm Darkroom Gallery Stage for Tournament & Blind Rating Modals */
+#tournament-modal .tour-modal-content,
+#blind-rating-modal .tour-modal-content {
+  background: #0d141e !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 2px !important;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55) !important;
+}
+
+#tournament-modal .tour-header,
+#blind-rating-modal .tour-header {
+  background: #0d141e !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+
+#tournament-modal #tour-round-badge {
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: #f1f5f9 !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  border-radius: 2px !important;
+  font-weight: 600 !important;
+}
+
+#tournament-modal #tour-progress-bar {
+  background: #e2e8f0 !important;
+}
+
+#tournament-modal .tour-body [style*="background:#1e293b"],
+#blind-rating-modal .tour-body [style*="background:#1e293b"] {
+  background: #131c29 !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 2px !important;
+}
+
+#tournament-modal .tour-body [style*="background:#0f172a"],
+#tournament-modal .tour-body [style*="background:#020617"],
+#blind-rating-modal .tour-body [style*="background:#0f172a"] {
+  background: #0a1018 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  border-radius: 2px !important;
+}
+
+#tournament-modal .tour-body [style*="background:#064e3b"],
+#tournament-modal .tour-body [style*="background:#1e3a8a"],
+#tournament-modal .tour-body [style*="background:#4c1d95"] {
+  background: rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-left: 2px solid #e2e8f0 !important;
+  border-radius: 0 !important;
+}
+
+#tournament-modal .tour-body [style*="background:linear-gradient"],
+#blind-rating-modal .tour-body [style*="background:linear-gradient"],
+#tournament-modal .tour-body .upload-btn,
+#blind-rating-modal .tour-body .upload-btn {
+  background: #f1f5f9 !important;
+  color: #0b111a !important;
+  border: 1px solid #f1f5f9 !important;
+  border-radius: 2px !important;
+  box-shadow: none !important;
+}
+
+#tournament-modal .tour-body .filter-btn,
+#blind-rating-modal .tour-body .filter-btn {
+  background: transparent !important;
+  color: #cbd5e1 !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  border-radius: 2px !important;
+}
+
+#tournament-modal .tour-body .filter-btn.active,
+#blind-rating-modal .tour-body .filter-btn.active {
+  background: #f1f5f9 !important;
+  color: #0b111a !important;
+  border-color: #f1f5f9 !important;
+}
+
+#tournament-modal .tour-card {
+  background: #131c29 !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 2px !important;
+}
+
+#tournament-modal .tour-card:hover {
+  border-color: #f1f5f9 !important;
+  transform: none !important;
+}
+
+#tournament-modal .tour-card-header kbd {
+  background: #f1f5f9 !important;
+  color: #0b111a !important;
+  border-radius: 2px !important;
+}
+
+#tournament-modal .tour-card-header span,
+#tournament-modal .tour-body strong[style*="color:#38bdf8"],
+#tournament-modal .tour-body strong[style*="color:#6ee7b7"],
+#tournament-modal .tour-body strong[style*="color:#93c5fd"],
+#tournament-modal .tour-body strong[style*="color:#d8b4fe"] {
+  color: #f1f5f9 !important;
+}
+
+#tournament-modal .tour-vs-badge {
+  background: transparent !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  color: #94a3b8 !important;
+  border-radius: 50% !important;
+  font-size: 0.85rem !important;
+}
+
+/* Side-by-side Tournament VS cards on desktop */
+@media (min-width: 821px) {
+  #tournament-modal .tour-vs-container {
+    display: grid !important;
+    grid-template-columns: 1fr auto 1fr !important;
+    gap: 18px !important;
+    align-items: center !important;
+  }
+}
+
+/* Calm monochrome active states inside Blind Rating modal */
+#blind-rating-modal .blind-mode-card.selected,
+#blind-rating-modal .blind-radio-card.selected,
+#blind-rating-modal [class*="selected"] {
+  border-color: rgba(241, 245, 249, 0.72) !important;
+  background: rgba(241, 245, 249, 0.08) !important;
+}
+
+#blind-rating-modal .blind-count-pill.active,
+#blind-rating-modal .blind-count-btn.active,
+#blind-rating-modal .blind-scale-btn.active {
+  background: #f1f5f9 !important;
+  color: #0b111a !important;
+  border-color: #f1f5f9 !important;
+}
+
+#blind-rating-modal .blind-mode-badge,
+#blind-rating-modal .blind-count-badge,
+#blind-rating-modal [class*="blind-"] [style*="color:#38bdf8"],
+#blind-rating-modal [class*="blind-"] [style*="color:#0ea5e9"] {
+  color: #cbd5e1 !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}

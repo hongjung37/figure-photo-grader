@@ -307,6 +307,8 @@ function openDetailModal(id) {
         <span><span class="kbd-key">←</span>/<span class="kbd-key">J</span> 이전</span>
         <span><span class="kbd-key">→</span>/<span class="kbd-key">K</span> 다음</span>
         <span><span class="kbd-key">Space</span> 줌 토글</span>
+        <span><span class="kbd-key">6</span>–<span class="kbd-key">0</span> 내 점수</span>
+        <span><span class="kbd-key">E</span> 통계 제외</span>
         <span><span class="kbd-key">Esc</span> 닫기</span>
       </div>
       <div style="margin-top:12px;font-size:0.84rem;color:var(--muted)">
@@ -679,24 +681,24 @@ function renderDetailCollectionSection(item) {
 
   const badgesHtml = memberCols.length > 0
     ? memberCols.map(c => `
-        <span style="display:inline-flex;align-items:center;gap:5px;background:#f0fdfa;color:#0f766e;border:1px solid #99f6e4;padding:3px 9px;border-radius:999px;font-size:0.76rem;font-weight:800;">
-          📁 ${_escapeDetailHtml(c.name)}
-          <button type="button" onclick="togglePhotoCollectionInDetail(${item.id}, ${c.id}, 'remove')" style="border:none;background:none;color:#0f766e;cursor:pointer;font-weight:900;padding:0 2px;font-size:0.75rem;" title="이 컬렉션에서 제외">✕</button>
+        <span class="ed-card-flag" style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;">
+          ${_escapeDetailHtml(c.name)}
+          <button type="button" onclick="togglePhotoCollectionInDetail(${item.id}, ${c.id}, 'remove')" style="border:none;background:none;color:var(--muted);cursor:pointer;font-weight:700;padding:0 2px;font-size:0.75rem;" title="이 컬렉션에서 제외">×</button>
         </span>
       `).join('')
-    : '<span style="font-size:0.76rem;color:var(--muted);">소속된 컬렉션 없음 (미분류)</span>';
+    : '<span style="font-size:0.74rem;color:var(--subtle);">미분류</span>';
 
   return `
-    <div style="background:var(--card-bg);border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+    <div style="background:var(--surface);border:1px solid var(--line);border-radius:2px;padding:9px 12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-        <span style="font-size:0.8rem;font-weight:800;color:var(--navy);">🗂️ 소속 컬렉션:</span>
+        <span style="font-size:0.76rem;font-weight:600;color:var(--muted);">컬렉션</span>
         ${badgesHtml}
       </div>
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-        <select id="detail-collection-add-select-${item.id}" class="select-input" style="padding:3px 8px;font-size:0.75rem;height:auto;" onchange="onDetailCollectionSelectChange(${item.id}, this)">
-          <option value="">+ 컬렉션에 추가...</option>
-          ${availableCols.map(c => `<option value="${c.id}">📁 ${_escapeDetailHtml(c.name)}</option>`).join('')}
-          <option value="__new__">✨ 새 컬렉션 만들어 추가...</option>
+        <select id="detail-collection-add-select-${item.id}" class="select-input" style="padding:3px 8px;font-size:0.74rem;height:auto;" onchange="onDetailCollectionSelectChange(${item.id}, this)">
+          <option value="">+ 컬렉션에 추가</option>
+          ${availableCols.map(c => `<option value="${c.id}">${_escapeDetailHtml(c.name)}</option>`).join('')}
+          <option value="__new__">+ 새 컬렉션 생성...</option>
         </select>
       </div>
     </div>

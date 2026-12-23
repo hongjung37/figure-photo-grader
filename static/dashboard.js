@@ -1865,6 +1865,13 @@ window.addEventListener('keydown', (e) => {
       e.preventDefault();
       if (typeof toggleZoom === 'function') toggleZoom();
     }
+  } else if (detailOpen && typeof currentDetailId !== 'undefined' && currentDetailId !== null) {
+    const scoreKeys = { '6': 6.0, '7': 7.0, '8': 8.0, '9': 9.0, '0': 10.0 };
+    if (Object.prototype.hasOwnProperty.call(scoreKeys, e.key) && typeof setQuickUserScore === 'function') {
+      setQuickUserScore(currentDetailId, scoreKeys[e.key]);
+    } else if (e.key === 'e' || e.key === 'E') {
+      toggleExcludeRecord(currentDetailId);
+    }
   }
 });
 
