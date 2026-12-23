@@ -165,8 +165,26 @@ function switchView(mode) {
   if (tabInsights) tabInsights.classList.toggle('active', mode === 'insights');
   if (tabTimeline) tabTimeline.classList.toggle('active', mode === 'timeline');
 
+  const galleryOnlyControls = document.getElementById('ed-gallery-only-controls');
+  if (galleryOnlyControls) {
+    galleryOnlyControls.style.display = mode === 'gallery' ? 'flex' : 'none';
+  }
+  const galleryRowBottom = document.querySelector('.slim-row-bottom');
+  if (galleryRowBottom) {
+    galleryRowBottom.style.display = mode === 'gallery' ? '' : 'none';
+  }
+  const batchToggleBtn = document.getElementById('btn-toggle-batch-select');
+  if (batchToggleBtn) {
+    batchToggleBtn.style.display = mode === 'gallery' ? '' : 'none';
+  }
+  const mainContainer = document.getElementById('main-container');
+  if (mainContainer && mainContainer.classList) {
+    const isMosaic = (typeof galleryLayout === 'undefined' ? true : galleryLayout === 'mosaic');
+    mainContainer.classList.toggle('ed-mosaic-mode', mode === 'gallery' && isMosaic);
+  }
+
   if (mode === 'gallery') {
-    if (galleryGrid) galleryGrid.style.display = 'grid';
+    if (galleryGrid) galleryGrid.style.display = '';
     if (compareView) compareView.style.display = 'none';
     if (insightsView) insightsView.style.display = 'none';
     if (timelineView) timelineView.style.display = 'none';
@@ -371,25 +389,25 @@ function renderInsightsScoreDistSection(dataList) {
 
   return `
     <div class="insights-score-section">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
           <div>
-            <h3 style="margin:0;font-size:1.08rem;font-weight:800;color:var(--navy);display:flex;align-items:center;gap:6px;">
-              📈 ${isStep01 ? '0.1점 정밀' : '0.5점 단위'} 종합 점수 분포 & 4대 심사 영역 비교
+            <h3 style="margin:0;font-size:0.98rem;font-weight:700;color:var(--ink);">
+              ${isStep01 ? '0.1점 정밀' : '0.5점 단위'} 종합 점수 분포 &amp; 4대 영역
             </h3>
-            <span style="font-size:0.76rem;color:var(--muted);">
-              전체 사진(${aiDist.total}장)의 점수 밀집도와 구도·조명·색감·기술 영역별 체급을 비교합니다. (막대 클릭 시 해당 점수대 갤러리로 이동)
+            <span style="font-size:0.74rem;color:var(--muted);">
+              전체 ${aiDist.total}장 기준 · 막대 클릭 시 해당 점수대 갤러리로 이동
             </span>
           </div>
-          <div style="display:inline-flex;background:var(--filter-btn-bg);border:1px solid var(--line);border-radius:8px;padding:2px;gap:2px;">
-            <button type="button" class="toggle-logic-btn ${!isStep01 ? 'active' : ''}" onclick="setScoreDistStep('0.5')">0.5점 단위</button>
-            <button type="button" class="toggle-logic-btn ${isStep01 ? 'active' : ''}" onclick="setScoreDistStep('0.1')">0.1점 단위 (정밀)</button>
+          <div class="ed-seg-group">
+            <button type="button" class="toggle-logic-btn ${!isStep01 ? 'active' : ''}" onclick="setScoreDistStep('0.5')">0.5점</button>
+            <button type="button" class="toggle-logic-btn ${isStep01 ? 'active' : ''}" onclick="setScoreDistStep('0.1')">0.1점</button>
           </div>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:0.75rem;">
-          <span class="score-dist-kpi-pill">🤖 AI 평균 <strong>${aiDist.mean.toFixed(2)}점</strong> (중앙값 ${aiDist.median.toFixed(1)})</span>
-          ${userDist.total > 0 ? `<span class="score-dist-kpi-pill">👤 내 점수 평균 <strong>${userDist.mean.toFixed(2)}점</strong> (${userDist.total}장)</span>` : ''}
-          <span class="score-dist-kpi-pill">🏆 상위 10% 컷 <strong>${aiDist.top10Cutoff.toFixed(1)}점+</strong></span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;font-size:0.73rem;">
+          <span class="score-dist-kpi-pill">AI 평균 <strong>${aiDist.mean.toFixed(2)}</strong> · 중앙 ${aiDist.median.toFixed(1)}</span>
+          ${userDist.total > 0 ? `<span class="score-dist-kpi-pill">내 점수 <strong>${userDist.mean.toFixed(2)}</strong> (${userDist.total}장)</span>` : ''}
+          <span class="score-dist-kpi-pill">상위 10% <strong>${aiDist.top10Cutoff.toFixed(1)}+</strong></span>
         </div>
       </div>
 
@@ -399,21 +417,26 @@ function renderInsightsScoreDistSection(dataList) {
           ${mainBins.map((bin, idx) => {
             const aiBin = aiDist.bins[idx];
             const uBin = userDist.bins[idx];
-            const hAi = aiBin.count > 0 ? Math.max(8, Math.round((aiBin.count / maxMain) * 100)) : 4;
-            const hUser = uBin.count > 0 ? Math.max(8, Math.round((uBin.count / maxMain) * 100)) : 4;
+            const hAi = aiBin.count > 0 ? Math.max(8, Math.round((aiBin.count / maxMain) * 100)) : 2;
+            const hUser = uBin.count > 0 ? Math.max(8, Math.round((uBin.count / maxMain) * 100)) : 2;
+            const isEmpty = aiBin.count === 0 && uBin.count === 0;
+            const binNum = Number(bin.label);
+            const showLabel = !isStep01 || mainBins.length <= 24 || idx === 0 || idx === mainBins.length - 1 || (Math.abs((binNum * 10) % 5) < 0.01);
             return `
-              <div class="score-dist-col ${aiBin.count === 0 && uBin.count === 0 ? 'empty' : ''}"
+              <div class="score-dist-col ${isEmpty ? 'empty' : ''}"
                    onclick="switchView('gallery'); selectScoreBin('${bin.key}');"
                    title="${bin.label}점 (${bin.sub}) — AI: ${aiBin.count}장 (${aiBin.pct}%) / 내 점수: ${uBin.count}장 (${uBin.pct}%) | 클릭 시 갤러리 이동">
                 <div class="score-dist-count">
-                  <span style="color:${bin.color};">${isStep01 ? aiBin.count : aiBin.count + '장'}</span>
-                  ${userDist.total > 0 ? `<span class="score-dist-pct" style="color:#4f46e5;">${isStep01 ? '/' + uBin.count : '👤 ' + uBin.count + '장'}</span>` : `<span class="score-dist-pct">${aiBin.count > 0 ? aiBin.pct + '%' : ''}</span>`}
+                  ${isStep01
+                    ? (isEmpty ? '' : `<span class="ed-count-ai">${aiBin.count}</span>${uBin.count > 0 ? `<span class="score-dist-pct ed-count-user">/${uBin.count}</span>` : ''}`)
+                    : `<span class="ed-count-ai">${aiBin.count}</span>${userDist.total > 0 ? `<span class="score-dist-pct ed-count-user">${uBin.count}</span>` : `<span class="score-dist-pct">${aiBin.count > 0 ? aiBin.pct + '%' : ''}</span>`}`
+                  }
                 </div>
                 <div class="score-dist-bar-wrap">
-                  <div class="score-dist-bar" style="height:${hAi}%;background:${bin.color};opacity:${aiBin.count > 0 ? 1 : 0.22};"></div>
-                  ${userDist.total > 0 ? `<div class="score-dist-bar user-overlay-bar" style="height:${hUser}%;opacity:${uBin.count > 0 ? 0.95 : 0.18};"></div>` : ''}
+                  <div class="score-dist-bar ed-bar-ai" style="height:${hAi}%;opacity:${aiBin.count > 0 ? 0.88 : 0.1};"></div>
+                  ${userDist.total > 0 ? `<div class="score-dist-bar user-overlay-bar ed-bar-user" style="height:${hUser}%;opacity:${uBin.count > 0 ? 0.88 : 0.1};"></div>` : ''}
                 </div>
-                <div class="score-dist-label">${bin.label}</div>
+                <div class="score-dist-label">${showLabel ? bin.label : '&nbsp;'}</div>
                 ${!isStep01 ? `<div class="score-dist-sublabel">${bin.sub}</div>` : ''}
               </div>
             `;
@@ -425,26 +448,27 @@ function renderInsightsScoreDistSection(dataList) {
       <div class="insights-4metrics-grid">
         ${metrics.map(m => {
           const mMax = Math.max(m.dist.maxCount, 1);
+          const cleanLabel = String(m.label || '').replace(/^[^\w가-힣]+/, '').trim();
           return `
             <div class="metric-dist-card">
-              <div style="display:flex;justify-content:space-between;align-items:center;">
-                <span style="font-size:0.82rem;font-weight:800;color:var(--navy);">${m.label}</span>
-                <strong style="font-size:0.95rem;color:${m.accent};">평균 ${m.dist.mean.toFixed(2)}점</strong>
+              <div style="display:flex;justify-content:space-between;align-items:baseline;">
+                <span style="font-size:0.8rem;font-weight:700;color:var(--ink);">${escapeHtml(cleanLabel)}</span>
+                <strong style="font-size:0.88rem;color:var(--ink);font-variant-numeric:tabular-nums;">${m.dist.mean.toFixed(2)}</strong>
               </div>
-              <div style="display:flex;justify-content:space-between;font-size:0.7rem;color:var(--muted);margin-top:2px;">
-                <span>중앙값 ${m.dist.median.toFixed(1)}점</span>
-                <span>최고 ${m.dist.maxScore.toFixed(1)} / 최저 ${m.dist.minScore.toFixed(1)}</span>
+              <div style="display:flex;justify-content:space-between;font-size:0.69rem;color:var(--subtle);margin-top:2px;">
+                <span>중앙 ${m.dist.median.toFixed(1)}</span>
+                <span>${m.dist.minScore.toFixed(1)} — ${m.dist.maxScore.toFixed(1)}</span>
               </div>
               <div class="metric-mini-bars">
                 ${SCORE_BINS_05.map((bin, idx) => {
                   const b = m.dist.bins[idx];
-                  const h = b.count > 0 ? Math.max(10, Math.round((b.count / mMax) * 100)) : 4;
+                  const h = b.count > 0 ? Math.max(10, Math.round((b.count / mMax) * 100)) : 3;
                   return `
                     <div style="display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;"
-                         title="${m.label} ${bin.label} (${bin.sub}): ${b.count}장 (${b.pct}%)">
-                      <span style="font-size:0.6rem;font-weight:700;color:var(--muted);margin-bottom:2px;">${b.count > 0 ? b.count : ''}</span>
-                      <div style="width:100%;height:${h}%;background:${m.accent};border-radius:3px 3px 1px 1px;opacity:${b.count > 0 ? 0.9 : 0.18};"></div>
-                      <span style="font-size:0.58rem;color:var(--muted);margin-top:2px;">${bin.label}</span>
+                         title="${escapeHtml(cleanLabel)} ${bin.label} (${bin.sub}): ${b.count}장 (${b.pct}%)">
+                      <span style="font-size:0.58rem;font-weight:500;color:var(--subtle);margin-bottom:2px;font-variant-numeric:tabular-nums;">${b.count > 0 ? b.count : ''}</span>
+                      <div style="width:100%;height:${h}%;background:var(--ink);border-radius:0;opacity:${b.count > 0 ? 0.82 : 0.1};"></div>
+                      <span style="font-size:0.56rem;color:var(--subtle);margin-top:2px;font-variant-numeric:tabular-nums;">${bin.label}</span>
                     </div>
                   `;
                 }).join('')}
@@ -682,107 +706,88 @@ function renderFocalBandCard(b, totalIdentified) {
     <div class="focal-band-card">
       <div class="focal-band-card-header">
         <div>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span style="font-size:1.25rem;">${b.icon || '🔭'}</span>
-            <h4 style="margin:0;font-size:1.05rem;font-weight:900;color:var(--navy);">${escapeHtml(b.band_label)}</h4>
-            <span style="font-size:0.75rem;font-weight:800;background:#e0f2fe;color:#0369a1;padding:2px 8px;border-radius:999px;">
-              ${b.count}장 ${b.band_key !== 'unknown' ? `(${sharePct}%)` : ''}
+          <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;">
+            <h4 style="margin:0;font-size:1rem;font-weight:700;color:var(--ink);">${escapeHtml(b.band_label)}</h4>
+            <span class="ed-card-flag">
+              ${b.count}장${b.band_key !== 'unknown' ? ` · ${sharePct}%` : ''}
             </span>
           </div>
-          <p style="margin:4px 0 0;font-size:0.76rem;color:var(--muted);">${escapeHtml(b.desc || '')}</p>
+          <p style="margin:4px 0 0;font-size:0.74rem;color:var(--muted);">${escapeHtml(b.desc || '')}</p>
         </div>
 
-        <div style="text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
-          <div style="display:flex;align-items:baseline;gap:6px;">
-            ${b.avg_user_score !== null ? `<span style="font-size:0.78rem;font-weight:700;color:#4f46e5;">👤 ${b.avg_user_score.toFixed(2)}</span>` : ''}
-            <strong style="font-size:1.35rem;font-weight:900;color:${scoreColor};">🤖 ${b.avg_ai_score.toFixed(2)}</strong>
-            <small style="font-size:0.74rem;color:var(--muted);">/10</small>
+        <div style="text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:5px;">
+          <div style="display:flex;align-items:baseline;gap:8px;white-space:nowrap;">
+            ${b.avg_user_score !== null ? `<span style="font-size:0.76rem;font-weight:600;color:var(--teal);font-variant-numeric:tabular-nums;">내 점수 ${b.avg_user_score.toFixed(2)}</span>` : ''}
+            <strong style="font-size:1.3rem;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums;">${b.avg_ai_score.toFixed(2)}</strong>
+            <small style="font-size:0.72rem;color:var(--subtle);">/ 10</small>
           </div>
-          <button type="button" class="filter-btn" style="padding:3px 10px;font-size:0.74rem;font-weight:700;color:#0284c7;border-color:#bae6fd;background:#f0f9ff;"
-                  onclick="filterByFocalFromInsights('${b.band_key}')">
-            📷 이 화각 사진 ${b.count}장 모아보기 →
+          <button type="button" class="ed-row-link" onclick="filterByFocalFromInsights('${b.band_key}')">
+            사진 ${b.count}장 보기 →
           </button>
         </div>
       </div>
 
       <!-- 4 Domain Scores Mini Bar -->
-      <div class="focal-domain-scores-row">
-        <div class="focal-domain-item">
-          <span>📐 구도</span>
-          <strong style="color:#3b82f6;">${b.avg_composition_score.toFixed(2)}</strong>
-        </div>
-        <div class="focal-domain-item">
-          <span>💡 조명</span>
-          <strong style="color:#f59e0b;">${b.avg_lighting_score.toFixed(2)}</strong>
-        </div>
-        <div class="focal-domain-item">
-          <span>🎨 색감</span>
-          <strong style="color:#ec4899;">${b.avg_color_score.toFixed(2)}</strong>
-        </div>
-        <div class="focal-domain-item">
-          <span>🎯 기술·초점</span>
-          <strong style="color:#10b981;">${b.avg_technique_score.toFixed(2)}</strong>
-        </div>
+      <div class="focal-domain-scores-row ed-focal-domains">
+        <div class="focal-domain-item"><span>구도</span><strong>${b.avg_composition_score.toFixed(2)}</strong></div>
+        <div class="focal-domain-item"><span>조명</span><strong>${b.avg_lighting_score.toFixed(2)}</strong></div>
+        <div class="focal-domain-item"><span>색감</span><strong>${b.avg_color_score.toFixed(2)}</strong></div>
+        <div class="focal-domain-item"><span>기술</span><strong>${b.avg_technique_score.toFixed(2)}</strong></div>
       </div>
 
       ${b.exact_mms && b.exact_mms.length ? `
         <div style="margin-top:10px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-          <span style="font-size:0.73rem;font-weight:700;color:var(--muted);">포함된 세부 화각(클릭 시 단독 필터):</span>
+          <span style="font-size:0.71rem;color:var(--subtle);">세부 화각:</span>
           ${b.exact_mms.map(em => `
-            <span class="focal-mm-pill" onclick="filterByFocalFromInsights('mm:${em.mm}')" title="클릭하여 ${em.label} 사진(${em.count}장)만 갤러리에서 보기">
-              🔭 <b>${em.label}</b> <small>(${em.count}장 · ${em.avg_ai_score.toFixed(1)}점)</small>
+            <span class="focal-mm-pill" onclick="filterByFocalFromInsights('mm:${em.mm}')" title="${em.label} 사진(${em.count}장) 보기">
+              <b>${em.label}</b> <small>${em.count}장 · ${em.avg_ai_score.toFixed(1)}</small>
             </span>
           `).join('')}
         </div>
       ` : ''}
 
       ${b.lenses && b.lenses.length ? `
-        <div style="margin-top:6px;font-size:0.73rem;color:var(--muted);display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-          <span style="font-weight:700;">주요 사용 렌즈:</span>
-          ${b.lenses.map(l => `<span style="background:var(--card-sub);border:1px solid var(--line);padding:1px 7px;border-radius:6px;font-weight:600;color:var(--ink);">${escapeHtml(l.lens)} (${l.count}장)</span>`).join('')}
+        <div style="margin-top:6px;font-size:0.71rem;color:var(--subtle);display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <span>렌즈:</span>
+          ${b.lenses.map(l => `<span class="ed-card-flag">${escapeHtml(l.lens)} (${l.count})</span>`).join('')}
         </div>
       ` : ''}
 
-      <!-- Strengths vs Weaknesses Two-Column Box -->
-      <div class="focal-sw-grid">
-        <div class="focal-sw-box strengths">
-          <div class="focal-sw-title" style="color:#065f46;">✓ 이 화각에서의 주요 강점 (Strengths)</div>
+      <!-- Minimal Left-Accent Strengths vs Weaknesses -->
+      <div class="focal-sw-grid ed-sw-grid">
+        <div class="ed-sw-col is-pos">
+          <div class="ed-sw-title">강점</div>
           ${b.top_strengths && b.top_strengths.length ? b.top_strengths.map(st => `
             <div class="focal-sw-item">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-                <span style="font-weight:800;font-size:0.8rem;color:var(--ink);">${escapeHtml(st.theme)}</span>
-                <span style="font-size:0.7rem;font-weight:800;background:#d1fae5;color:#065f46;padding:1px 6px;border-radius:999px;white-space:nowrap;">
-                  ${st.photo_count}장 (${st.pct}%)
-                </span>
+              <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;">
+                <span style="font-weight:600;font-size:0.79rem;color:var(--ink);">${escapeHtml(st.theme)}</span>
+                <span class="ed-sw-count">${st.photo_count}장 (${st.pct}%)</span>
               </div>
               ${st.sample ? `<div class="focal-sw-quote">“${escapeHtml(st.sample)}”</div>` : ''}
             </div>
-          `).join('') : '<div style="font-size:0.78rem;color:var(--muted);">추출된 강점 패턴이 없습니다.</div>'}
+          `).join('') : '<div style="font-size:0.76rem;color:var(--subtle);">추출된 강점 패턴 없음</div>'}
         </div>
 
-        <div class="focal-sw-box weaknesses">
-          <div class="focal-sw-title" style="color:#991b1b;">✗ 자주 지적되는 약점 & 보완 포인트 (Weaknesses)</div>
+        <div class="ed-sw-col is-neg">
+          <div class="ed-sw-title">보완 포인트</div>
           ${b.top_improvements && b.top_improvements.length ? b.top_improvements.map(im => `
             <div class="focal-sw-item">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-                <span style="font-weight:800;font-size:0.8rem;color:var(--ink);">${escapeHtml(im.theme)}</span>
-                <span style="font-size:0.7rem;font-weight:800;background:#fee2e2;color:#991b1b;padding:1px 6px;border-radius:999px;white-space:nowrap;">
-                  ${im.photo_count}장 (${im.pct}%)
-                </span>
+              <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;">
+                <span style="font-weight:600;font-size:0.79rem;color:var(--ink);">${escapeHtml(im.theme)}</span>
+                <span class="ed-sw-count">${im.photo_count}장 (${im.pct}%)</span>
               </div>
               ${im.sample ? `<div class="focal-sw-quote">“${escapeHtml(im.sample)}”</div>` : ''}
             </div>
-          `).join('') : '<div style="font-size:0.78rem;color:var(--muted);">추출된 약점 패턴이 없습니다.</div>'}
+          `).join('') : '<div style="font-size:0.76rem;color:var(--subtle);">추출된 약점 패턴 없음</div>'}
         </div>
       </div>
 
       ${b.top_tags && b.top_tags.length ? `
-        <div style="margin-top:10px;padding-top:8px;border-top:1px dashed var(--line);display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-          <span style="font-size:0.73rem;font-weight:700;color:var(--muted);">🏷️ 이 화각의 빈출 시각 태그:</span>
+        <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line);display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+          <span style="font-size:0.71rem;color:var(--subtle);">빈출 태그:</span>
           ${b.top_tags.map(t => {
-            const style = (typeof getTagColorStyle === 'function') ? getTagColorStyle(t.tag) : (window.getTagColorStyle ? window.getTagColorStyle(t.tag) : '');
             const escapedTag = escapeHtml(t.tag);
-            return `<span class="tag-pill" data-tag-action="toggle" data-tag="${escapedTag}" style="${style}cursor:pointer;font-size:0.72rem;font-weight:600;" title="클릭하여 #${escapedTag} 사진 모아보기">#${escapedTag} (${t.count})</span>`;
+            return `<span class="tag-pill" data-tag-action="toggle" data-tag="${escapedTag}" style="cursor:pointer;">#${escapedTag} ${t.count}</span>`;
           }).join('')}
         </div>
       ` : ''}
@@ -798,103 +803,98 @@ function renderFocalInsightsContent(fStats, dataList) {
 
   return `
     <!-- Focal KPI Summary Cards -->
-    <div class="insights-kpi-grid">
-      <div class="insights-kpi-card">
-        <div class="insights-kpi-title">🔭 화각 식별 데이터</div>
-        <div class="insights-kpi-value">${fStats.identifiedPhotos} <small style="font-size:0.9rem;font-weight:500;color:var(--muted);">/ ${fStats.totalPhotos}장 (${idPct}%)</small></div>
-        <div class="insights-kpi-sub">EXIF 메타데이터 + 워터마크 OCR 통합</div>
+    <div class="ed-kpi-strip" style="margin-bottom:24px;">
+      <div class="ed-kpi-cell">
+        <div class="ed-kpi-label">화각 식별 데이터</div>
+        <div class="ed-kpi-value">${fStats.identifiedPhotos}<small> / ${fStats.totalPhotos}장 (${idPct}%)</small></div>
+        <div class="ed-kpi-sub">EXIF · 워터마크 OCR 통합</div>
       </div>
 
-      <div class="insights-kpi-card">
-        <div class="insights-kpi-title">🏆 최고 평점 화각대</div>
-        <div class="insights-kpi-value" style="font-size:1.2rem;color:#0d9488;">
-          ${fStats.bestBand ? `${fStats.bestBand.icon} ${escapeHtml(fStats.bestBand.short_label)}` : '-'}
+      <div class="ed-kpi-cell">
+        <div class="ed-kpi-label">최고 평점 화각대</div>
+        <div class="ed-kpi-value" style="font-size:1.18rem;">
+          ${fStats.bestBand ? escapeHtml(fStats.bestBand.short_label) : '—'}
         </div>
-        <div class="insights-kpi-sub">
-          ${fStats.bestBand ? `평균 ${fStats.bestBand.avg_ai_score.toFixed(2)}점 (${fStats.bestBand.count}장 촬영)` : '화각 데이터 부족'}
-        </div>
-      </div>
-
-      <div class="insights-kpi-card">
-        <div class="insights-kpi-title">📸 주력(최다 촬영) 화각대</div>
-        <div class="insights-kpi-value" style="font-size:1.2rem;color:#2563eb;">
-          ${fStats.mostUsedBand ? `${fStats.mostUsedBand.icon} ${escapeHtml(fStats.mostUsedBand.short_label)}` : '-'}
-        </div>
-        <div class="insights-kpi-sub">
-          ${fStats.mostUsedBand ? `식별 사진 중 ${fStats.mostUsedBand.count}장 (${mostPct}%) · 평균 ${fStats.mostUsedBand.avg_ai_score.toFixed(2)}점` : '화각 데이터 부족'}
+        <div class="ed-kpi-sub">
+          ${fStats.bestBand ? `평균 ${fStats.bestBand.avg_ai_score.toFixed(2)} · ${fStats.bestBand.count}장` : '화각 데이터 부족'}
         </div>
       </div>
 
-      <div class="insights-kpi-card">
-        <div class="insights-kpi-title">⚠️ 집중 보완 필요 화각대</div>
-        <div class="insights-kpi-value" style="font-size:1.2rem;color:#e11d48;">
-          ${fStats.weakestBand ? `${fStats.weakestBand.icon} ${escapeHtml(fStats.weakestBand.short_label)}` : '-'}
+      <div class="ed-kpi-cell">
+        <div class="ed-kpi-label">최다 촬영 화각대</div>
+        <div class="ed-kpi-value" style="font-size:1.18rem;">
+          ${fStats.mostUsedBand ? escapeHtml(fStats.mostUsedBand.short_label) : '—'}
         </div>
-        <div class="insights-kpi-sub">
-          ${fStats.weakestBand ? `평균 ${fStats.weakestBand.avg_ai_score.toFixed(2)}점 (${fStats.weakestBand.count}장 · 프레이밍/배경 주의)` : '비교 대상 부족'}
+        <div class="ed-kpi-sub">
+          ${fStats.mostUsedBand ? `${fStats.mostUsedBand.count}장 (${mostPct}%) · 평균 ${fStats.mostUsedBand.avg_ai_score.toFixed(2)}` : '화각 데이터 부족'}
+        </div>
+      </div>
+
+      <div class="ed-kpi-cell">
+        <div class="ed-kpi-label">집중 보완 필요 화각대</div>
+        <div class="ed-kpi-value" style="font-size:1.18rem;">
+          ${fStats.weakestBand ? escapeHtml(fStats.weakestBand.short_label) : '—'}
+        </div>
+        <div class="ed-kpi-sub">
+          ${fStats.weakestBand ? `평균 ${fStats.weakestBand.avg_ai_score.toFixed(2)} · ${fStats.weakestBand.count}장` : '비교 대상 부족'}
         </div>
       </div>
     </div>
 
     <!-- Focal Band Overview Comparison Table -->
     <div class="insights-score-section" style="margin-bottom:24px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
         <div>
-          <h3 style="margin:0;font-size:1.08rem;font-weight:800;color:var(--navy);">
-            📊 화각 구간별 종합 성적표 & 4대 심사 영역(구도·조명·색감·기술) 한눈에 비교
+          <h3 style="margin:0;font-size:0.98rem;font-weight:700;color:var(--ink);">
+            화각 구간별 종합 성적표
           </h3>
-          <span style="font-size:0.76rem;color:var(--muted);">
-            초점거리(24mm 광각 ~ 100mm+ 망원/매크로)에 따른 점수 편차와 핵심 장단점을 비교합니다. (행 클릭 시 해당 화각 사진 갤러리 이동)
+          <span style="font-size:0.74rem;color:var(--muted);">
+            행 클릭 시 해당 화각 사진 모아보기
           </span>
         </div>
       </div>
 
       <div style="overflow-x:auto;">
-        <table class="focal-compare-table">
+        <table class="ed-data-table">
           <thead>
             <tr>
               <th>화각 구간</th>
-              <th style="text-align:center;">촬영 수</th>
-              <th>종합 점수 (AI / 내 점수)</th>
-              <th style="text-align:center;">📐 구도</th>
-              <th style="text-align:center;">💡 조명</th>
-              <th style="text-align:center;">🎨 색감</th>
-              <th style="text-align:center;">🎯 기술</th>
-              <th>최다 강점 (Top 1)</th>
-              <th>최다 지적 약점 (Top 1)</th>
+              <th style="text-align:right;">장수</th>
+              <th>${insightsRatingMode === 'diff' ? 'AI / 내 점수 · 편차' : (insightsRatingMode === 'user' ? '내 점수' : 'AI 종합')}</th>
+              <th style="text-align:right;">구도</th>
+              <th style="text-align:right;">조명</th>
+              <th style="text-align:right;">색감</th>
+              <th style="text-align:right;">기술</th>
+              <th>주요 강점</th>
+              <th>주요 약점</th>
             </tr>
           </thead>
           <tbody>
             ${fStats.bands.map(b => {
               const score = (insightsRatingMode === 'user' && b.avg_user_score !== null) ? b.avg_user_score : b.avg_ai_score;
-              const sColor = getScoreColor(score);
+              const diff = b.avg_user_score !== null ? (b.avg_user_score - b.avg_ai_score) : null;
               const topS = b.top_strengths && b.top_strengths.length ? b.top_strengths[0] : null;
               const topI = b.top_improvements && b.top_improvements.length ? b.top_improvements[0] : null;
               return `
-                <tr onclick="filterByFocalFromInsights('${b.band_key}')" style="cursor:pointer;" title="클릭하여 ${escapeHtml(b.band_label)} 사진 모아보기">
-                  <td>
-                    <strong style="color:var(--navy);font-size:0.86rem;">${b.icon} ${escapeHtml(b.band_label)}</strong>
-                  </td>
-                  <td style="text-align:center;font-weight:700;">${b.count}장</td>
-                  <td style="min-width:165px;">
-                    <div style="display:flex;align-items:center;gap:6px;">
-                      <strong style="color:${sColor};font-size:0.92rem;">🤖 ${b.avg_ai_score.toFixed(2)}</strong>
-                      ${b.avg_user_score !== null ? `<span style="font-size:0.74rem;color:#4f46e5;font-weight:700;">(👤 ${b.avg_user_score.toFixed(1)})</span>` : ''}
+                <tr onclick="filterByFocalFromInsights('${b.band_key}')" style="cursor:pointer;">
+                  <td><div class="ed-tbl-primary">${escapeHtml(b.band_label)}</div></td>
+                  <td class="ed-num">${b.count}</td>
+                  <td style="min-width:170px;">
+                    <div style="display:flex;align-items:baseline;gap:6px;white-space:nowrap;">
+                      <strong class="ed-num is-strong">${score.toFixed(2)}</strong>
+                      ${b.avg_user_score !== null && insightsRatingMode !== 'user' ? `<span class="ed-tbl-secondary">내 ${b.avg_user_score.toFixed(1)}</span>` : ''}
+                      ${insightsRatingMode === 'diff' && diff !== null ? `<span class="ed-delta ${diff > 0 ? 'is-pos' : (diff < 0 ? 'is-neg' : '')}">${diff > 0 ? '+' : ''}${diff.toFixed(2)}</span>` : ''}
                     </div>
-                    <div class="tag-progress-track" style="height:5px;margin-top:3px;">
-                      <div class="tag-progress-fill" style="width:${Math.min(100, Math.max(0, score * 10))}%;background:${sColor};"></div>
+                    <div class="ed-thin-track">
+                      <div class="ed-thin-fill" style="width:${Math.min(100, Math.max(0, score * 10))}%;"></div>
                     </div>
                   </td>
-                  <td style="text-align:center;font-weight:700;color:#3b82f6;">${b.avg_composition_score.toFixed(2)}</td>
-                  <td style="text-align:center;font-weight:700;color:#f59e0b;">${b.avg_lighting_score.toFixed(2)}</td>
-                  <td style="text-align:center;font-weight:700;color:#ec4899;">${b.avg_color_score.toFixed(2)}</td>
-                  <td style="text-align:center;font-weight:700;color:#10b981;">${b.avg_technique_score.toFixed(2)}</td>
-                  <td style="font-size:0.76rem;color:#065f46;font-weight:700;">
-                    ${topS ? `${escapeHtml(topS.theme)} (${topS.pct}%)` : '-'}
-                  </td>
-                  <td style="font-size:0.76rem;color:#991b1b;font-weight:700;">
-                    ${topI ? `${escapeHtml(topI.theme)} (${topI.pct}%)` : '-'}
-                  </td>
+                  <td class="ed-num">${b.avg_composition_score.toFixed(2)}</td>
+                  <td class="ed-num">${b.avg_lighting_score.toFixed(2)}</td>
+                  <td class="ed-num">${b.avg_color_score.toFixed(2)}</td>
+                  <td class="ed-num">${b.avg_technique_score.toFixed(2)}</td>
+                  <td style="font-size:0.75rem;color:var(--ink-body);">${topS ? `${escapeHtml(topS.theme)} (${topS.pct}%)` : '—'}</td>
+                  <td style="font-size:0.75rem;color:var(--muted);">${topI ? `${escapeHtml(topI.theme)} (${topI.pct}%)` : '—'}</td>
                 </tr>
               `;
             }).join('')}
@@ -906,12 +906,8 @@ function renderFocalInsightsContent(fStats, dataList) {
     <!-- Detailed Diagnosis Cards per Focal Band -->
     <div style="margin-bottom:28px;">
       <div style="margin-bottom:14px;">
-        <h3 style="margin:0;font-size:1.15rem;font-weight:800;color:var(--navy);">
-          🔍 화각대별 강점(Strengths) & 단점/보완점(Weaknesses) 심층 진단
-        </h3>
-        <span style="font-size:0.78rem;color:var(--muted);">
-          각 화각 구간으로 촬영할 때 가장 잘 살리고 있는 강점과 AI 심사에서 반복적으로 지적된 약점 원문을 확인하세요.
-        </span>
+        <h3 style="margin:0;font-size:0.98rem;font-weight:700;color:var(--ink);">화각대별 강점 · 보완 포인트</h3>
+        <span style="font-size:0.74rem;color:var(--muted);">반복적으로 관찰된 장점과 개선 지적 요약</span>
       </div>
       <div class="focal-cards-grid">
         ${fStats.bands.map(b => renderFocalBandCard(b, fStats.identifiedPhotos)).join('')}
@@ -921,37 +917,36 @@ function renderFocalInsightsContent(fStats, dataList) {
     <!-- Exact Focal Length (mm) Breakdown Table -->
     ${fStats.exactFocalLengths.length ? `
       <div class="insights-score-section">
-        <div style="margin-bottom:12px;">
-          <h3 style="margin:0;font-size:1.06rem;font-weight:800;color:var(--navy);">
-            📏 단일 초점거리(mm)별 정밀 랭킹 (최소 ${insightsMinCount}장 이상 촬영된 화각)
+        <div style="margin-bottom:14px;">
+          <h3 style="margin:0;font-size:0.98rem;font-weight:700;color:var(--ink);">
+            단일 초점거리(mm) 랭킹
           </h3>
-          <span style="font-size:0.76rem;color:var(--muted);">
-            특정 mm 화각(예: 24mm, 35mm, 50mm, 70mm)을 클릭하면 해당 초점거리로 촬영된 사진만 갤러리에서 필터링합니다.
+          <span style="font-size:0.74rem;color:var(--muted);">
+            최소 ${insightsMinCount}장 이상 · 클릭 시 단독 필터링
           </span>
         </div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(250px, 1fr));gap:12px;">
+        <div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(260px, 1fr));gap:12px;">
           ${fStats.exactFocalLengths.map(ef => {
             const sc = (insightsRatingMode === 'user' && ef.avg_user_score !== null) ? ef.avg_user_score : ef.avg_ai_score;
-            const col = getScoreColor(sc);
-            const s1 = ef.top_strengths && ef.top_strengths[0] ? ef.top_strengths[0].theme : '-';
-            const i1 = ef.top_improvements && ef.top_improvements[0] ? ef.top_improvements[0].theme : '-';
+            const s1 = ef.top_strengths && ef.top_strengths[0] ? ef.top_strengths[0].theme : '—';
+            const i1 = ef.top_improvements && ef.top_improvements[0] ? ef.top_improvements[0].theme : '—';
             return `
-              <div class="metric-dist-card" style="cursor:pointer;transition:transform 0.15s;" onclick="filterByFocalFromInsights('mm:${ef.mm}')" title="클릭하여 ${ef.label} 사진(${ef.count}장)만 갤러리에서 보기">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-                  <div>
-                    <strong style="font-size:1.05rem;color:var(--navy);">🔭 ${ef.label}</strong>
-                    <span style="font-size:0.72rem;color:var(--muted);margin-left:4px;">(${ef.count}장 · ${escapeHtml(ef.short_label)})</span>
-                  </div>
-                  <strong style="font-size:1rem;color:${col};">🤖 ${ef.avg_ai_score.toFixed(2)}점</strong>
+              <div class="metric-dist-card ed-focal-mini-card" onclick="filterByFocalFromInsights('mm:${ef.mm}')" title="${ef.label} (${ef.count}장) 보기">
+                <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:4px;">
+                  <strong style="font-size:1rem;color:var(--ink);white-space:nowrap;">${ef.label}</strong>
+                  <strong style="font-size:1rem;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap;">${sc.toFixed(2)}<small style="font-weight:400;color:var(--subtle);font-size:0.72rem;margin-left:2px;">점</small></strong>
                 </div>
-                <div style="display:flex;justify-content:space-between;font-size:0.72rem;color:var(--muted);margin-bottom:6px;">
-                  <span>📐구도 ${ef.avg_composition_score.toFixed(1)}</span>
-                  <span>💡조명 ${ef.avg_lighting_score.toFixed(1)}</span>
-                  <span>🎨색감 ${ef.avg_color_score.toFixed(1)}</span>
-                  <span>🎯기술 ${ef.avg_technique_score.toFixed(1)}</span>
+                <div style="font-size:0.71rem;color:var(--subtle);margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                  ${ef.count}장 · ${escapeHtml(ef.short_label)}
                 </div>
-                <div style="font-size:0.72rem;color:#065f46;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">✓ ${escapeHtml(s1)}</div>
-                <div style="font-size:0.72rem;color:#991b1b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">✗ ${escapeHtml(i1)}</div>
+                <div style="display:flex;justify-content:space-between;font-size:0.7rem;color:var(--muted);padding:6px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-bottom:7px;font-variant-numeric:tabular-nums;">
+                  <span>구도 ${ef.avg_composition_score.toFixed(1)}</span>
+                  <span>조명 ${ef.avg_lighting_score.toFixed(1)}</span>
+                  <span>색감 ${ef.avg_color_score.toFixed(1)}</span>
+                  <span>기술 ${ef.avg_technique_score.toFixed(1)}</span>
+                </div>
+                <div style="font-size:0.71rem;color:var(--ink-body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">+ ${escapeHtml(s1)}</div>
+                <div style="font-size:0.71rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">− ${escapeHtml(i1)}</div>
               </div>
             `;
           }).join('')}
@@ -992,29 +987,26 @@ function renderGoldenRecipeCard(goldenRecipe) {
   const goldenAvg = (avgScores.reduce((a, b) => a + b, 0) / avgScores.length).toFixed(1);
 
   return `
-    <div style="margin-bottom:22px;padding:18px 22px;background:linear-gradient(135deg, rgba(254,243,199,0.85) 0%, rgba(253,230,138,0.5) 100%);border:1px solid #fde68a;border-radius:16px;box-shadow:0 4px 14px rgba(217,119,6,0.08);">
+    <div class="ed-golden-banner" style="margin-bottom:22px;padding:18px 22px;border-radius:2px;">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
         <div style="display:flex;align-items:center;gap:8px;">
-          <span style="font-size:1.5rem;">🏆</span>
           <div>
-            <h3 style="margin:0;font-size:1.05rem;font-weight:900;color:#92400e;">나의 최고 득점 필승 촬영 공식 (Golden Recipe)</h3>
-            <span style="font-size:0.75rem;color:#b45309;">6대 핵심 촬영 변수 중 가장 높은 평균 평점을 기록한 베스트 세팅 조합</span>
+            <h3 style="margin:0;font-size:0.98rem;font-weight:700;color:var(--ink);">최고 득점 촬영 조합 (Golden Recipe)</h3>
+            <span style="font-size:0.74rem;color:var(--muted);">6대 핵심 촬영 변수 중 가장 높은 평균 평점을 기록한 세팅 조합</span>
           </div>
         </div>
-        <div style="background:#fffbeb;border:1px solid #fcd34d;padding:4px 12px;border-radius:999px;font-size:0.85rem;font-weight:900;color:#b45309;">
-          조합 예상 평점: <span style="font-size:1.1rem;color:#d97706;">${goldenAvg}점</span>
+        <div style="background:var(--paper);border:1px solid var(--line);padding:4px 12px;border-radius:2px;font-size:0.8rem;font-weight:600;color:var(--muted);">
+          예상 평점 <span style="font-size:1.05rem;font-weight:700;color:var(--ink);margin-left:4px;">${goldenAvg}</span>
         </div>
       </div>
 
-      <div style="display:flex;flex-wrap:wrap;gap:8px;">
+      <div style="display:flex;flex-wrap:wrap;gap:6px;">
         ${recipeItems.map(r => `
-          <div style="background:rgba(255,255,255,0.9);border:1px solid #fde68a;border-radius:10px;padding:6px 12px;display:flex;align-items:center;gap:6px;cursor:pointer;"
-               data-tag-action="toggle" data-tag="${escapeHtml(r.item.tag)}" title="클릭하여 #${escapeHtml(r.item.tag)} 사진 모아보기">
-            <span style="font-size:0.82rem;">${r.icon}</span>
-            <span style="font-size:0.75rem;color:#92400e;font-weight:700;">${r.label}:</span>
-            <strong style="font-size:0.82rem;color:#78350f;">#${escapeHtml(r.item.tag)}</strong>
-            <span style="font-size:0.72rem;background:#fef3c7;color:#b45309;padding:1px 5px;border-radius:4px;font-weight:800;">${r.item.avg_ai_score.toFixed(1)}점</span>
-          </div>
+          <button type="button" class="ed-recipe-chip" data-tag-action="toggle" data-tag="${escapeHtml(r.item.tag)}" title="클릭하여 #${escapeHtml(r.item.tag)} 사진 보기">
+            <span class="ed-recipe-key">${r.label}</span>
+            <strong class="ed-recipe-val">#${escapeHtml(r.item.tag)}</strong>
+            <span class="ed-recipe-score">${r.item.avg_ai_score.toFixed(1)}</span>
+          </button>
         `).join('')}
       </div>
     </div>
@@ -1026,34 +1018,30 @@ function renderColorToneMatrix(stats) {
   const tagMap = {};
   colorTags.forEach(t => { tagMap[t.tag] = t; });
 
-  const renderQuadrant = (tagKey, title, sub, bgStyle) => {
+  const renderQuadrant = (tagKey, title, sub) => {
     const t = tagMap[tagKey];
     if (!t) {
       return `
-        <div style="background:${bgStyle};padding:14px;border-radius:12px;border:1px solid rgba(0,0,0,0.06);text-align:center;">
-          <div style="font-size:0.88rem;font-weight:800;margin-bottom:4px;color:var(--navy);">${title}</div>
-          <div style="font-size:0.72rem;color:var(--muted);">${sub}</div>
-          <div style="font-size:0.78rem;color:var(--muted);margin-top:10px;">등록 사진 없음</div>
+        <div class="ed-tone-cell is-empty">
+          <div class="ed-tone-title">${title}</div>
+          <div class="ed-tone-sub">${sub}</div>
+          <div style="font-size:0.75rem;color:var(--subtle);margin-top:12px;">데이터 없음</div>
         </div>
       `;
     }
-    const scoreColor = getScoreColor(t.avg_ai_score);
     return `
-      <div style="background:${bgStyle};padding:14px;border-radius:12px;border:1px solid rgba(0,0,0,0.06);cursor:pointer;transition:transform 0.15s ease;" 
-           data-tag-action="toggle" data-tag="${escapeHtml(t.tag)}" title="클릭하여 #${escapeHtml(t.tag)} 사진 모아보기">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-          <strong style="font-size:0.88rem;color:var(--navy);">${title}</strong>
-          <span style="font-size:0.72rem;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:6px;font-weight:700;">${t.count}장</span>
+      <div class="ed-tone-cell" data-tag-action="toggle" data-tag="${escapeHtml(t.tag)}" title="클릭하여 #${escapeHtml(t.tag)} 사진 모아보기">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:2px;">
+          <strong class="ed-tone-title">${title}</strong>
+          <span class="ed-tone-count">${t.count}장</span>
         </div>
-        <div style="font-size:0.72rem;color:var(--muted);margin-bottom:8px;">${sub}</div>
-        <div style="display:flex;align-items:baseline;justify-content:space-between;">
+        <div class="ed-tone-sub">${sub}</div>
+        <div style="display:flex;align-items:baseline;justify-content:space-between;margin-top:10px;">
           <div>
-            <span style="font-size:1.3rem;font-weight:900;color:${scoreColor};">${t.avg_ai_score.toFixed(1)}</span>
-            <small style="font-size:0.75rem;color:var(--muted);">/10</small>
+            <span class="ed-tone-score">${t.avg_ai_score.toFixed(1)}</span>
+            <small style="font-size:0.72rem;color:var(--subtle);"> / 10</small>
           </div>
-          <span style="font-size:0.75rem;font-weight:800;color:${t.a_cut_rate >= 60 ? '#059669' : '#64748b'};">
-            A컷 ${t.a_cut_rate}%
-          </span>
+          <span class="ed-tone-acut">A컷 ${t.a_cut_rate}%</span>
         </div>
       </div>
     `;
@@ -1062,33 +1050,30 @@ function renderColorToneMatrix(stats) {
   const neutral = tagMap['뉴트럴(표준톤)'];
 
   return `
-    <div style="margin-top:24px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:0 2px 8px rgba(0,0,0,0.03);">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-        <div>
-          <h3 style="margin:0;font-size:1.05rem;font-weight:800;color:var(--navy);display:flex;align-items:center;gap:6px;">
-            <span>🎨</span> 노출 × 색온도 4분면 매트릭스 (Color & Tone Matrix)
-          </h3>
-          <span style="font-size:0.78rem;color:var(--muted);">밝기(High/Low-Key)와 색온도(Cool/Warm) 조합별 평점과 A컷 달성률</span>
-        </div>
+    <div class="insights-score-section" style="margin-top:22px;">
+      <div style="margin-bottom:14px;">
+        <h3 style="margin:0;font-size:0.98rem;font-weight:700;color:var(--ink);">
+          노출 × 색온도 매트릭스
+        </h3>
+        <span style="font-size:0.74rem;color:var(--muted);">밝기(High/Low-Key)와 색온도(Cool/Warm) 조합별 평점 및 A컷 비율</span>
       </div>
 
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-        ${renderQuadrant('하이키/쿨톤', '하이키 쿨톤 (청량·화사)', 'High-Key × Cool', '#f0f9ff')}
-        ${renderQuadrant('하이키/웜톤', '하이키 웜톤 (따뜻·온화)', 'High-Key × Warm', '#fefce8')}
-        ${renderQuadrant('로우키/쿨톤', '로우키 쿨톤 (시네마틱·무드)', 'Low-Key × Cool', '#f1f5f9')}
-        ${renderQuadrant('로우키/웜톤', '로우키 웜톤 (다크·빈티지)', 'Low-Key × Warm', '#fff7ed')}
+      <div class="ed-tone-quad-grid">
+        ${renderQuadrant('하이키/쿨톤', '하이키 쿨톤', 'High-Key × Cool · 청량·화사')}
+        ${renderQuadrant('하이키/웜톤', '하이키 웜톤', 'High-Key × Warm · 따뜻·온화')}
+        ${renderQuadrant('로우키/쿨톤', '로우키 쿨톤', 'Low-Key × Cool · 시네마틱·무드')}
+        ${renderQuadrant('로우키/웜톤', '로우키 웜톤', 'Low-Key × Warm · 다크·빈티지')}
       </div>
 
       ${neutral ? `
-        <div style="margin-top:10px;padding:10px 14px;background:var(--card-sub,#f8fafc);border-radius:10px;border:1px solid var(--line,#e2e8f0);display:flex;justify-content:space-between;align-items:center;cursor:pointer;"
-             data-tag-action="toggle" data-tag="뉴트럴(표준톤)" title="클릭하여 #뉴트럴(표준톤) 사진 모아보기">
-          <div style="display:flex;align-items:center;gap:8px;">
-            <strong style="font-size:0.84rem;color:var(--navy);">⚪ 뉴트럴(표준톤)</strong>
-            <span style="font-size:0.75rem;color:var(--muted);">${neutral.count}장 등록됨</span>
+        <div class="ed-tone-neutral" data-tag-action="toggle" data-tag="뉴트럴(표준톤)" title="클릭하여 #뉴트럴(표준톤) 사진 모아보기">
+          <div style="display:flex;align-items:baseline;gap:8px;">
+            <strong style="font-size:0.82rem;color:var(--ink);">뉴트럴(표준톤)</strong>
+            <span style="font-size:0.72rem;color:var(--subtle);">${neutral.count}장</span>
           </div>
-          <div style="display:flex;align-items:center;gap:10px;">
-            <strong style="color:${getScoreColor(neutral.avg_ai_score)};font-size:0.95rem;">${neutral.avg_ai_score.toFixed(1)}점</strong>
-            <span style="font-size:0.75rem;color:var(--muted);font-weight:700;">A컷 ${neutral.a_cut_rate}%</span>
+          <div style="display:flex;align-items:baseline;gap:12px;">
+            <strong style="color:var(--ink);font-size:0.92rem;font-variant-numeric:tabular-nums;">${neutral.avg_ai_score.toFixed(1)}</strong>
+            <span style="font-size:0.72rem;color:var(--muted);">A컷 ${neutral.a_cut_rate}%</span>
           </div>
         </div>
       ` : ''}
@@ -1141,45 +1126,39 @@ function renderTagInsights() {
 
   const toolbarHtml = scopeBannerHtml + `
     <!-- Insights Toolbar -->
-    <div class="insights-toolbar" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
-      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-        <!-- Dimension Switcher: Tag vs Focal Length -->
-        <div style="display:inline-flex;background:var(--filter-btn-bg, #e2e8f0);border:1px solid var(--line, #cbd5e1);border-radius:12px;padding:3px;gap:3px;">
-          <button type="button" class="toggle-logic-btn ${!isFocalMode ? 'active' : ''}" onclick="setInsightsDimension('tag')" style="font-size:0.84rem;padding:6px 14px;">
-            🏷️ 6대 촬영 레시피 분석 (${stats.filteredCount})
+    <div class="ed-section-head" style="margin-bottom:18px;">
+      <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+        <div class="ed-seg-group">
+          <button type="button" class="toggle-logic-btn ${!isFocalMode ? 'active' : ''}" onclick="setInsightsDimension('tag')" style="font-size:0.8rem;padding:5px 12px;">
+            촬영 레시피 (${stats.filteredCount})
           </button>
-          <button type="button" class="toggle-logic-btn ${isFocalMode ? 'active' : ''}" onclick="setInsightsDimension('focal')" style="font-size:0.84rem;padding:6px 14px;">
-            🔭 화각(초점거리)별 강점·약점 (${fStats.identifiedPhotos}장)
+          <button type="button" class="toggle-logic-btn ${isFocalMode ? 'active' : ''}" onclick="setInsightsDimension('focal')" style="font-size:0.8rem;padding:5px 12px;">
+            화각 분석 (${fStats.identifiedPhotos}장)
           </button>
         </div>
-
-        <span style="font-size:1.05rem;font-weight:900;color:var(--navy);display:flex;align-items:center;gap:6px;">
-          ${isFocalMode ? '🔭 화각(24mm ~ 100mm+)별 강점·약점 & 심사 분석' : '📊 6대 핵심 물리 촬영 변수별 성적표 & 레시피 분석'}
+        <span style="font-size:0.78rem;color:var(--muted);">
+          ${isFocalMode ? '24mm — 100mm+ 구간별 강점·약점 진단' : '6대 물리 촬영 변수별 성적표'}
         </span>
       </div>
 
-      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
         ${excludedCount > 0 ? `
-          <div style="display:inline-flex;align-items:center;gap:5px;background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;padding:4px 10px;border-radius:10px;font-size:0.78rem;font-weight:800;" title="프롬프트 테스트/통계 제외로 지정된 ${excludedCount}장의 사진이 분석에서 배제되었습니다.">
-            <span>🚫 통계 제외 ${excludedCount}장 배제됨</span>
-          </div>
+          <span class="ed-card-flag" title="통계 제외로 지정된 ${excludedCount}장 배제됨">제외 ${excludedCount}장</span>
         ` : ''}
-        <!-- Sample Min Count Filter -->
-        <div style="display:inline-flex;align-items:center;gap:6px;background:var(--card-sub, #f1f5f9);padding:4px 10px;border-radius:10px;border:1px solid var(--line, #e2e8f0);">
-          <span style="font-size:0.78rem;font-weight:700;color:var(--muted);">최소 사진 수:</span>
-          <select class="select-input" style="padding:2px 8px;font-size:0.78rem;border:none;background:transparent;font-weight:700;color:#0284c7;cursor:pointer;" onchange="setInsightsMinCount(this.value)">
-            <option value="1" ${insightsMinCount === 1 ? 'selected' : ''}>1장 이상 (전체)</option>
-            <option value="2" ${insightsMinCount === 2 ? 'selected' : ''}>2장 이상 (표준 권장)</option>
-            <option value="3" ${insightsMinCount === 3 ? 'selected' : ''}>3장 이상</option>
-            <option value="5" ${insightsMinCount === 5 ? 'selected' : ''}>5장 이상 (대용량)</option>
+        <div class="ed-seg-group" style="padding:2px 8px;align-items:center;gap:4px;">
+          <span style="font-size:0.72rem;color:var(--subtle);">최소</span>
+          <select class="select-input" style="padding:2px 4px;font-size:0.75rem;border:none;background:transparent;font-weight:600;color:var(--ink);cursor:pointer;" onchange="setInsightsMinCount(this.value)">
+            <option value="1" ${insightsMinCount === 1 ? 'selected' : ''}>1장+</option>
+            <option value="2" ${insightsMinCount === 2 ? 'selected' : ''}>2장+ (권장)</option>
+            <option value="3" ${insightsMinCount === 3 ? 'selected' : ''}>3장+</option>
+            <option value="5" ${insightsMinCount === 5 ? 'selected' : ''}>5장+</option>
           </select>
         </div>
 
-        <!-- Rating Mode Switcher -->
-        <div style="display:inline-flex;background:var(--filter-btn-bg, #e2e8f0);border:1px solid var(--line, #cbd5e1);border-radius:10px;padding:3px;gap:2px;">
-          <button class="toggle-logic-btn ${insightsRatingMode === 'ai' ? 'active' : ''}" onclick="setInsightsRatingMode('ai')">🤖 AI 점수</button>
-          <button class="toggle-logic-btn ${insightsRatingMode === 'user' ? 'active' : ''}" onclick="setInsightsRatingMode('user')">👤 내 점수</button>
-          <button class="toggle-logic-btn ${insightsRatingMode === 'diff' ? 'active' : ''}" onclick="setInsightsRatingMode('diff')">⚖️ AI vs 내 점수 비교</button>
+        <div class="ed-seg-group">
+          <button class="toggle-logic-btn ${insightsRatingMode === 'ai' ? 'active' : ''}" onclick="setInsightsRatingMode('ai')">AI</button>
+          <button class="toggle-logic-btn ${insightsRatingMode === 'user' ? 'active' : ''}" onclick="setInsightsRatingMode('user')">내 점수</button>
+          <button class="toggle-logic-btn ${insightsRatingMode === 'diff' ? 'active' : ''}" onclick="setInsightsRatingMode('diff')">비교</button>
         </div>
       </div>
     </div>
@@ -1207,34 +1186,34 @@ function renderTagInsights() {
   container.innerHTML = toolbarHtml + `
     ${goldenRecipeHtml}
 
-    <!-- KPI Summary Cards -->
-    <div class="insights-kpi-grid">
-      <div class="insights-kpi-card">
-        <div class="insights-kpi-title">📷 총 분석 데이터</div>
-        <div class="insights-kpi-value">${stats.totalPhotos} <small style="font-size:0.9rem;font-weight:500;color:var(--muted)">장</small></div>
-        <div class="insights-kpi-sub">6대 핵심 물리 변수 100% 매핑</div>
+    <!-- KPI Summary Strip -->
+    <div class="ed-kpi-strip" style="margin-bottom:22px;">
+      <div class="ed-kpi-cell">
+        <div class="ed-kpi-label">총 분석 데이터</div>
+        <div class="ed-kpi-value">${stats.totalPhotos}<small>장</small></div>
+        <div class="ed-kpi-sub">6대 물리 변수 매핑</div>
       </div>
 
-      <div class="insights-kpi-card">
-        <div class="insights-kpi-title">👤 사용자 직접 평가율</div>
-        <div class="insights-kpi-value">${stats.userRatedPhotos} <small style="font-size:0.9rem;font-weight:500;color:var(--muted)">장 (${userRatePct}%)</small></div>
-        <div class="insights-kpi-sub">${stats.userRatedPhotos > 0 ? 'AI 점수와 내 취향 비교 가능' : '사진 상세 모달에서 직접 평가해보세요'}</div>
+      <div class="ed-kpi-cell">
+        <div class="ed-kpi-label">직접 평가율</div>
+        <div class="ed-kpi-value">${stats.userRatedPhotos}<small>장 · ${userRatePct}%</small></div>
+        <div class="ed-kpi-sub">${stats.userRatedPhotos > 0 ? 'AI · 내 점수 비교 가능' : '상세 보기에서 직접 평가 가능'}</div>
       </div>
 
-      <div class="insights-kpi-card">
-        <div class="insights-kpi-title">🌟 최고 평점 세팅 (A컷 핵심)</div>
-        <div class="insights-kpi-value" style="font-size:1.15rem;color:#0d9488;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-          ${topAi ? `#${escapeHtml(topAi.tag)}` : '-'}
+      <div class="ed-kpi-cell">
+        <div class="ed-kpi-label">최고 평점 세팅</div>
+        <div class="ed-kpi-value" style="font-size:1.05rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+          ${topAi ? `#${escapeHtml(topAi.tag)}` : '—'}
         </div>
-        <div class="insights-kpi-sub">${topAi ? `평균 ${topAi.avg_ai_score.toFixed(1)}점 (A컷 ${topAi.a_cut_rate}%)` : '데이터 없음'}</div>
+        <div class="ed-kpi-sub">${topAi ? `평균 ${topAi.avg_ai_score.toFixed(1)} · A컷 ${topAi.a_cut_rate}%` : '데이터 없음'}</div>
       </div>
 
-      <div class="insights-kpi-card">
-        <div class="insights-kpi-title">⚠️ 취약 세팅 (감점 요주의)</div>
-        <div class="insights-kpi-value" style="font-size:1.15rem;color:#ef4444;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-          ${stats.bottomTags.length ? `#${escapeHtml(stats.bottomTags[0].tag)}` : '-'}
+      <div class="ed-kpi-cell">
+        <div class="ed-kpi-label">취약 세팅</div>
+        <div class="ed-kpi-value" style="font-size:1.05rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+          ${stats.bottomTags.length ? `#${escapeHtml(stats.bottomTags[0].tag)}` : '—'}
         </div>
-        <div class="insights-kpi-sub">${stats.bottomTags.length ? `평균 ${stats.bottomTags[0].avg_ai_score.toFixed(1)}점 (${stats.bottomTags[0].count}장)` : '데이터 없음'}</div>
+        <div class="ed-kpi-sub">${stats.bottomTags.length ? `평균 ${stats.bottomTags[0].avg_ai_score.toFixed(1)} · ${stats.bottomTags[0].count}장` : '데이터 없음'}</div>
       </div>
     </div>
 
@@ -1242,29 +1221,23 @@ function renderTagInsights() {
 
     <!-- Top 5 & Bottom 5 Rankings -->
     <div class="insights-rankings-grid">
-      <!-- Top 5 -->
       <div class="insights-rank-card">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-          <h3 style="margin:0;font-size:1.02rem;display:flex;align-items:center;gap:6px;color:#065f46;">
-            <span>🌟</span> 강점 세팅 Top 5 (A컷 제조 레시피)
-          </h3>
-          <span style="font-size:0.75rem;color:var(--muted);">클릭 시 갤러리 검색</span>
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--line);">
+          <h3 style="margin:0;font-size:0.94rem;font-weight:700;color:var(--ink);">강점 세팅 Top 5</h3>
+          <span style="font-size:0.71rem;color:var(--subtle);">클릭 시 갤러리 검색</span>
         </div>
         <div>
-          ${stats.topTags.length ? stats.topTags.map((t, idx) => renderTagStatRow(t, idx + 1, 'top')).join('') : '<div style="color:var(--muted);font-size:0.84rem;padding:20px;text-align:center;">조건을 만족하는 태그가 없습니다.</div>'}
+          ${stats.topTags.length ? stats.topTags.map((t, idx) => renderTagStatRow(t, idx + 1, 'top')).join('') : '<div style="color:var(--subtle);font-size:0.82rem;padding:20px;text-align:center;">조건을 만족하는 태그가 없습니다.</div>'}
         </div>
       </div>
 
-      <!-- Bottom 5 -->
       <div class="insights-rank-card">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-          <h3 style="margin:0;font-size:1.02rem;display:flex;align-items:center;gap:6px;color:#991b1b;">
-            <span>🔻</span> 취약 세팅 Bottom 5 (감점 주의)
-          </h3>
-          <span style="font-size:0.75rem;color:var(--muted);">클릭 시 갤러리 검색</span>
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--line);">
+          <h3 style="margin:0;font-size:0.94rem;font-weight:700;color:var(--ink);">취약 세팅 Bottom 5</h3>
+          <span style="font-size:0.71rem;color:var(--subtle);">클릭 시 갤러리 검색</span>
         </div>
         <div>
-          ${stats.bottomTags.length ? stats.bottomTags.map((t, idx) => renderTagStatRow(t, idx + 1, 'bottom')).join('') : '<div style="color:var(--muted);font-size:0.84rem;padding:20px;text-align:center;">조건을 만족하는 태그가 없습니다.</div>'}
+          ${stats.bottomTags.length ? stats.bottomTags.map((t, idx) => renderTagStatRow(t, idx + 1, 'bottom')).join('') : '<div style="color:var(--subtle);font-size:0.82rem;padding:20px;text-align:center;">조건을 만족하는 태그가 없습니다.</div>'}
         </div>
       </div>
     </div>
@@ -1272,35 +1245,29 @@ function renderTagInsights() {
     ${colorToneMatrixHtml}
 
     <!-- 6 Recipe Categories Breakdown Grid -->
-    <div style="margin-top:28px;">
-      <div style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;">
-        <div>
-          <h3 style="margin:0;font-size:1.15rem;font-weight:800;color:var(--navy);">
-            📷 6대 핵심 물리 촬영 변수별 성적표
-          </h3>
-          <span style="font-size:0.78rem;color:var(--muted);">물리적 세팅(독립 변수)별 평균 점수와 A컷 비율을 비교해 내 강점과 약점을 파악하세요.</span>
-        </div>
+    <div style="margin-top:26px;">
+      <div style="margin-bottom:12px;">
+        <h3 style="margin:0;font-size:0.98rem;font-weight:700;color:var(--ink);">
+          6대 촬영 변수별 성적표
+        </h3>
+        <span style="font-size:0.74rem;color:var(--muted);">독립 변수별 평균 점수와 A컷 비율 비교</span>
       </div>
 
       <div class="insights-categories-grid">
         ${Object.entries(categoriesMap).map(([ckey, cname]) => {
           const catTags = stats.categories[ckey] || [];
-          const meta = (typeof CATEGORY_META !== 'undefined' && CATEGORY_META[ckey]) ? CATEGORY_META[ckey] : { icon: '🏷️', desc: '' };
+          const meta = (typeof CATEGORY_META !== 'undefined' && CATEGORY_META[ckey]) ? CATEGORY_META[ckey] : { icon: '', desc: '' };
           return `
             <div class="category-insight-card">
-              <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #e2e8f0;">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid var(--line);">
                 <div>
-                  <b style="font-size:0.95rem;color:var(--navy);display:flex;align-items:center;gap:5px;">
-                    <span>${meta.icon}</span> ${cname}
-                  </b>
-                  ${meta.desc ? `<div style="font-size:0.72rem;color:var(--muted);margin-top:2px;">${meta.desc}</div>` : ''}
+                  <b style="font-size:0.88rem;color:var(--ink);font-weight:700;">${cname}</b>
+                  ${meta.desc ? `<div style="font-size:0.71rem;color:var(--subtle);margin-top:2px;">${meta.desc}</div>` : ''}
                 </div>
-                <span style="font-size:0.72rem;background:#f1f5f9;color:var(--muted);padding:2px 7px;border-radius:999px;white-space:nowrap;">
-                  ${catTags.length}개 세팅
-                </span>
+                <span class="ed-card-flag">${catTags.length}개</span>
               </div>
               <div>
-                ${catTags.length ? catTags.slice(0, 6).map((t, idx) => renderCategoryTagRow(t)).join('') : `<div style="font-size:0.78rem;color:var(--muted);padding:14px;text-align:center;">최소 등록 기준(${insightsMinCount}장)을 만족하는 데이터가 아직 없습니다.</div>`}
+                ${catTags.length ? catTags.slice(0, 6).map(t => renderCategoryTagRow(t)).join('') : `<div style="font-size:0.76rem;color:var(--subtle);padding:14px;text-align:center;">기준(${insightsMinCount}장) 충족 데이터 없음</div>`}
               </div>
             </div>
           `;
@@ -1312,33 +1279,31 @@ function renderTagInsights() {
 
 function renderTagStatRow(t, rank, type) {
   const score = (insightsRatingMode === 'user' && t.avg_user_score !== null) ? t.avg_user_score : t.avg_ai_score;
-  const scoreColor = getScoreColor(score);
-  const rankColor = type === 'top' ? (rank === 1 ? '#eab308' : (rank === 2 ? '#94a3b8' : '#b45309')) : '#ef4444';
-  const style = (typeof getTagColorStyle === 'function') ? getTagColorStyle(t.tag) : (window.getTagColorStyle ? window.getTagColorStyle(t.tag) : '');
   const escapedTag = escapeHtml(t.tag);
+  const barClass = type === 'bottom' ? 'is-muted' : '';
 
   return `
-    <div class="tag-stat-row">
-      <div style="display:flex;align-items:center;gap:8px;overflow:hidden;">
-        <span style="font-weight:900;font-size:0.85rem;color:${rankColor};width:18px;">${rank}</span>
-        <span class="tag-pill" data-tag-action="toggle" data-tag="${escapedTag}" style="${style}cursor:pointer;font-weight:700;" title="클릭하여 #${escapedTag} 사진 모아보기">
-          #${escapedTag}
-        </span>
-        <small style="color:var(--muted);font-size:0.74rem;">${escapeHtml(t.category_name)} (${t.count}장)</small>
+    <div class="ed-rank-row" data-tag-action="toggle" data-tag="${escapedTag}" title="클릭하여 #${escapedTag} 사진 모아보기">
+      <div class="ed-rank-left">
+        <span class="ed-rank-num">${rank}</span>
+        <div style="min-width:0;">
+          <div class="ed-rank-name">#${escapedTag}</div>
+          <div class="ed-rank-meta">${escapeHtml(t.category_name)} · ${t.count}장</div>
+        </div>
       </div>
 
-      <div style="text-align:right;min-width:140px;">
-        <div style="display:flex;align-items:center;justify-content:flex-end;gap:6px;">
-          ${t.avg_user_score !== null ? `<span style="font-size:0.74rem;color:#1d4ed8;font-weight:700;">👤 ${t.avg_user_score.toFixed(1)}</span>` : ''}
-          <strong style="color:${scoreColor};font-size:0.95rem;">🤖 ${t.avg_ai_score.toFixed(1)}<small style="font-size:0.75rem;font-weight:500;color:var(--muted);">/10</small></strong>
+      <div class="ed-rank-right">
+        <div class="ed-rank-scores">
+          ${t.avg_user_score !== null ? `<span class="ed-rank-user">내 ${t.avg_user_score.toFixed(1)}</span>` : ''}
+          <strong class="ed-rank-score">${t.avg_ai_score.toFixed(1)}</strong>
           ${t.score_diff !== null ? `
-            <span style="font-size:0.7rem;font-weight:800;padding:1px 5px;border-radius:4px;${t.score_diff > 0 ? 'background:#e0f2fe;color:#0369a1;' : (t.score_diff < 0 ? 'background:#fee2e2;color:#b91c1c;' : 'background:#f3e8ff;color:#7e22ce;')}">
+            <span class="ed-delta ${t.score_diff > 0 ? 'is-pos' : (t.score_diff < 0 ? 'is-neg' : '')}">
               ${t.score_diff > 0 ? '+' : ''}${t.score_diff.toFixed(1)}
             </span>
           ` : ''}
         </div>
-        <div class="tag-progress-track">
-          <div class="tag-progress-fill" style="width:${Math.min(100, Math.max(0, score * 10))}%;background:${scoreColor};"></div>
+        <div class="ed-thin-track">
+          <div class="ed-thin-fill ${barClass}" style="width:${Math.min(100, Math.max(0, score * 10))}%;"></div>
         </div>
       </div>
     </div>
@@ -1347,29 +1312,22 @@ function renderTagStatRow(t, rank, type) {
 
 function renderCategoryTagRow(t) {
   const score = (insightsRatingMode === 'user' && t.avg_user_score !== null) ? t.avg_user_score : t.avg_ai_score;
-  const scoreColor = getScoreColor(score);
-  const style = (typeof getTagColorStyle === 'function') ? getTagColorStyle(t.tag) : (window.getTagColorStyle ? window.getTagColorStyle(t.tag) : '');
   const escapedTag = escapeHtml(t.tag);
 
   return `
-    <div style="padding:7px 0;border-bottom:1px solid var(--line, #f1f5f9);display:flex;align-items:center;justify-content:space-between;gap:8px;">
-      <div style="display:flex;align-items:center;gap:6px;overflow:hidden;flex:1;">
-        <span class="tag-pill" data-tag-action="toggle" data-tag="${escapedTag}" style="${style}cursor:pointer;font-size:0.76rem;font-weight:700;white-space:nowrap;" title="클릭하여 #${escapedTag} 사진 모아보기">
-          #${escapedTag}
-        </span>
-        <small style="color:var(--muted);font-size:0.72rem;white-space:nowrap;">(${t.count}장)</small>
+    <div class="ed-rank-row is-compact" data-tag-action="toggle" data-tag="${escapedTag}" title="클릭하여 #${escapedTag} 사진 모아보기">
+      <div style="min-width:0;flex:1;">
+        <div class="ed-rank-name" style="font-size:0.79rem;">#${escapedTag}</div>
+        <div class="ed-rank-meta">${t.count}장 · A컷 ${t.a_cut_rate}%</div>
       </div>
 
-      <div style="text-align:right;min-width:130px;">
-        <div style="display:flex;align-items:center;justify-content:flex-end;gap:6px;font-size:0.78rem;">
-          <strong style="color:${scoreColor};font-size:0.88rem;">${score.toFixed(1)}점</strong>
-          <span style="font-size:0.68rem;font-weight:800;padding:1px 5px;border-radius:4px;${t.a_cut_rate >= 60 ? 'background:#d1fae5;color:#065f46;' : 'background:#f1f5f9;color:#64748b;'}">
-            A컷 ${t.a_cut_rate}%
-          </span>
-          ${t.avg_user_score !== null && insightsRatingMode !== 'user' ? `<span style="font-size:0.7rem;color:#1d4ed8;">(👤${t.avg_user_score.toFixed(1)})</span>` : ''}
+      <div class="ed-rank-right" style="min-width:110px;">
+        <div class="ed-rank-scores">
+          ${t.avg_user_score !== null && insightsRatingMode !== 'user' ? `<span class="ed-rank-user">내 ${t.avg_user_score.toFixed(1)}</span>` : ''}
+          <strong class="ed-rank-score" style="font-size:0.86rem;">${score.toFixed(1)}</strong>
         </div>
-        <div class="tag-progress-track" style="height:4px;margin-top:3px;">
-          <div class="tag-progress-fill" style="width:${Math.min(100, Math.max(0, score * 10))}%;background:${scoreColor};"></div>
+        <div class="ed-thin-track">
+          <div class="ed-thin-fill" style="width:${Math.min(100, Math.max(0, score * 10))}%;"></div>
         </div>
       </div>
     </div>
@@ -1410,6 +1368,265 @@ function populateCompareSelects() {
   }
 }
 
+let compareActiveSlot = 'b'; // 'a' | 'b' — which slot filmstrip/arrow keys move
+let comparePickerSlot = 'a'; // 'a' | 'b' — slot currently being picked in modal
+let comparePickerFilter = 'all'; // 'all' | 'burst' | 'top' | 'rated'
+
+function getCompareBurstGroups(dataList) {
+  const map = new Map();
+  (dataList || []).forEach(it => {
+    if (!it.is_burst || !it.burst_group_id) return;
+    if (!map.has(it.burst_group_id)) map.set(it.burst_group_id, []);
+    map.get(it.burst_group_id).push(it);
+  });
+  const groups = [];
+  map.forEach((items, gid) => {
+    if (items.length < 2) return;
+    items.sort((x, y) => (y.final_score || 0) - (x.final_score || 0));
+    groups.push({ id: gid, items, label: items[0].filename });
+  });
+  return groups;
+}
+
+function renderCompareToolbar(a, b, dataList) {
+  const toolbar = document.getElementById('compare-toolbar');
+  if (!toolbar) return;
+
+  const diff = (a.final_score || 0) - (b.final_score || 0);
+  const diffLabel = Math.abs(diff) < 0.05
+    ? '동점'
+    : (diff > 0 ? `A +${diff.toFixed(1)}` : `B +${Math.abs(diff).toFixed(1)}`);
+
+  const burstGroups = getCompareBurstGroups(dataList).slice(0, 6);
+  const burstRowHtml = burstGroups.length ? `
+    <div class="ed-cmp-burst-row">
+      <span class="ed-cmp-burst-lbl">연사 빠른 비교</span>
+      <div class="ed-cmp-burst-chips">
+        ${burstGroups.map((g, idx) => {
+          const isCurrent = (g.items.some(it => it.id === a.id) && g.items.some(it => it.id === b.id));
+          return `
+            <button type="button" class="ed-cmp-burst-chip ${isCurrent ? 'active' : ''}"
+                    onclick="loadBurstPairToCompare('${escapeHtml(g.id)}')"
+                    title="${escapeHtml(g.items[0].filename)} 외 ${g.items.length - 1}장 — 상위 2장 즉시 비교">
+              세트 ${idx + 1} · ${g.items.length}장
+            </button>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  ` : '';
+
+  const slotCard = (item, slot, roleLabel) => `
+    <button type="button" class="ed-cmp-slot ${compareActiveSlot === slot ? 'is-target' : ''}" onclick="openComparePicker('${slot}')" title="클릭하여 ${roleLabel} 변경">
+      <img src="/api/image/${item.id}" alt="${escapeHtml(item.filename || '')}" class="ed-cmp-slot-thumb">
+      <div class="ed-cmp-slot-info">
+        <div class="ed-cmp-slot-role">
+          <span class="ed-cmp-slot-badge is-${slot}">${slot.toUpperCase()}</span>
+          <span>${roleLabel}</span>
+        </div>
+        <div class="ed-cmp-slot-name">${escapeHtml(item.filename || '')}</div>
+        <div class="ed-cmp-slot-meta">${(item.final_score || 0).toFixed(1)}점${item.user_score !== null && item.user_score !== undefined ? ` · 내 ${item.user_score.toFixed(1)}` : ''}</div>
+      </div>
+      <span class="ed-cmp-slot-change">변경</span>
+    </button>
+  `;
+
+  toolbar.innerHTML = `
+    <div class="ed-cmp-slots-row">
+      ${slotCard(a, 'a', '기준컷')}
+      <div class="ed-cmp-center">
+        <button type="button" class="ed-cmp-swap-btn" onclick="swapCompareSlots()" title="A와 B 자리 바꾸기 (단축키 S)">⇄</button>
+        <span class="ed-cmp-center-delta ${diff > 0.05 ? 'is-a' : (diff < -0.05 ? 'is-b' : '')}">${diffLabel}</span>
+      </div>
+      ${slotCard(b, 'b', '비교컷')}
+    </div>
+    ${burstRowHtml}
+  `;
+}
+
+function renderCompareFilmstrip(a, b, dataList) {
+  const strip = document.getElementById('compare-filmstrip');
+  if (!strip) return;
+
+  strip.innerHTML = dataList.map(item => {
+    const isA = item.id === a.id;
+    const isB = item.id === b.id;
+    const badges = [];
+    if (isA) badges.push('<span class="ed-cmp-strip-badge is-a">A</span>');
+    if (isB) badges.push('<span class="ed-cmp-strip-badge is-b">B</span>');
+    return `
+      <button type="button" class="ed-cmp-strip-item ${isA ? 'is-a' : ''} ${isB ? 'is-b' : ''}"
+              data-cmp-id="${item.id}"
+              onclick="selectCompareFilmstripItem(${item.id})"
+              title="${escapeHtml(item.filename)} (${(item.final_score || 0).toFixed(1)}점) — 클릭 시 ${compareActiveSlot.toUpperCase()} 슬롯에 적용">
+        <img src="/api/image/${item.id}" alt="${escapeHtml(item.filename)}" loading="lazy">
+        ${badges.join('')}
+        <span class="ed-cmp-strip-score">${(item.final_score || 0).toFixed(1)}</span>
+      </button>
+    `;
+  }).join('');
+
+  const targetId = compareActiveSlot === 'a' ? a.id : b.id;
+  const activeEl = strip.querySelector(`[data-cmp-id="${targetId}"]`);
+  if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+    activeEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }
+}
+
+function setCompareActiveSlot(slot) {
+  compareActiveSlot = slot === 'a' ? 'a' : 'b';
+  const btnA = document.getElementById('cmp-target-a');
+  const btnB = document.getElementById('cmp-target-b');
+  if (btnA && btnA.classList) btnA.classList.toggle('active', compareActiveSlot === 'a');
+  if (btnB && btnB.classList) btnB.classList.toggle('active', compareActiveSlot === 'b');
+  updateComparison();
+}
+
+function assignCompareSlot(slot, id) {
+  const sel = document.getElementById(slot === 'a' ? 'comp-a-select' : 'comp-b-select');
+  if (sel) sel.value = String(id);
+  updateComparison();
+}
+
+function selectCompareFilmstripItem(id) {
+  assignCompareSlot(compareActiveSlot, id);
+}
+
+function swapCompareSlots() {
+  const selA = document.getElementById('comp-a-select');
+  const selB = document.getElementById('comp-b-select');
+  if (!selA || !selB) return;
+  const tmp = selA.value;
+  selA.value = selB.value;
+  selB.value = tmp;
+  updateComparison();
+}
+
+function loadBurstPairToCompare(groupId) {
+  const dataList = getInsightsSourceList();
+  const items = dataList
+    .filter(it => it.burst_group_id === groupId)
+    .sort((x, y) => (y.final_score || 0) - (x.final_score || 0));
+  if (items.length < 2) return;
+  const selA = document.getElementById('comp-a-select');
+  const selB = document.getElementById('comp-b-select');
+  if (selA) selA.value = String(items[0].id);
+  if (selB) selB.value = String(items[1].id);
+  updateComparison();
+}
+
+function stepCompareFilmstrip(dir) {
+  const dataList = getInsightsSourceList();
+  if (!dataList.length) return;
+  const sel = document.getElementById(compareActiveSlot === 'a' ? 'comp-a-select' : 'comp-b-select');
+  const currId = sel ? parseInt(sel.value, 10) : NaN;
+  const idx = dataList.findIndex(d => d.id === currId);
+  const startIdx = idx >= 0 ? idx : 0;
+  const nextIdx = (startIdx + dir + dataList.length) % dataList.length;
+  assignCompareSlot(compareActiveSlot, dataList[nextIdx].id);
+}
+
+function openCompareWithPair(idA, idB) {
+  if (typeof switchView === 'function') {
+    switchView('compare');
+  }
+  const selA = document.getElementById('comp-a-select');
+  const selB = document.getElementById('comp-b-select');
+  populateCompareSelects();
+  if (selA && idA !== undefined && idA !== null) selA.value = String(idA);
+  if (selB && idB !== undefined && idB !== null) selB.value = String(idB);
+  updateComparison();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function openComparePicker(slot) {
+  comparePickerSlot = slot === 'b' ? 'b' : 'a';
+  const modal = document.getElementById('compare-picker-modal');
+  const title = document.getElementById('cmp-picker-title');
+  if (title) {
+    title.textContent = comparePickerSlot === 'a' ? '사진 A (기준컷) 선택' : '사진 B (비교컷) 선택';
+  }
+  if (modal) modal.style.display = 'flex';
+  renderComparePickerGrid();
+  const searchEl = document.getElementById('cmp-picker-search');
+  if (searchEl && typeof searchEl.focus === 'function') {
+    setTimeout(() => searchEl.focus(), 40);
+  }
+}
+
+function closeComparePicker(event) {
+  if (event && event.target && event.target.id !== 'compare-picker-modal') return;
+  const modal = document.getElementById('compare-picker-modal');
+  if (modal) modal.style.display = 'none';
+}
+
+function setComparePickerFilter(mode) {
+  comparePickerFilter = mode || 'all';
+  const container = document.getElementById('cmp-picker-filters');
+  if (container && container.querySelectorAll) {
+    container.querySelectorAll('button').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-cmp-filter') === comparePickerFilter);
+    });
+  }
+  renderComparePickerGrid();
+}
+
+function renderComparePickerGrid() {
+  const grid = document.getElementById('cmp-picker-grid');
+  if (!grid) return;
+
+  const searchEl = document.getElementById('cmp-picker-search');
+  const sortEl = document.getElementById('cmp-picker-sort');
+  const q = searchEl ? searchEl.value.trim().toLowerCase() : '';
+  const sortMode = sortEl ? sortEl.value : 'score_desc';
+
+  const selA = document.getElementById('comp-a-select');
+  const selB = document.getElementById('comp-b-select');
+  const idA = selA ? parseInt(selA.value, 10) : NaN;
+  const idB = selB ? parseInt(selB.value, 10) : NaN;
+
+  let list = [...getInsightsSourceList()];
+  if (comparePickerFilter === 'burst') list = list.filter(it => it.is_burst);
+  else if (comparePickerFilter === 'top') list = list.filter(it => (it.final_score || 0) >= 8.0);
+  else if (comparePickerFilter === 'rated') list = list.filter(it => it.user_score !== null && it.user_score !== undefined);
+  if (q) list = list.filter(it => (it.filename || '').toLowerCase().includes(q));
+
+  if (sortMode === 'score_desc') list.sort((x, y) => (y.final_score || 0) - (x.final_score || 0));
+  else if (sortMode === 'captured_desc') list.sort((x, y) => String(y.captured_at || '').localeCompare(String(x.captured_at || '')));
+  else if (sortMode === 'newest') list.sort((x, y) => String(y.created_at || '').localeCompare(String(x.created_at || '')));
+  else if (sortMode === 'name') list.sort((x, y) => String(x.filename || '').localeCompare(String(y.filename || '')));
+
+  if (!list.length) {
+    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:48px;color:var(--muted);font-size:0.86rem;">조건에 맞는 사진이 없습니다.</div>';
+    return;
+  }
+
+  grid.innerHTML = list.map(it => {
+    const isA = it.id === idA;
+    const isB = it.id === idB;
+    return `
+      <button type="button" class="ed-cmp-pick-card ${isA ? 'is-a' : ''} ${isB ? 'is-b' : ''}"
+              onclick="assignCompareSlot('${comparePickerSlot}', ${it.id}); closeComparePicker();">
+        <div class="ed-cmp-pick-thumb-wrap">
+          <img src="/api/image/${it.id}" alt="${escapeHtml(it.filename)}" loading="lazy">
+          ${isA ? '<span class="ed-cmp-strip-badge is-a">A</span>' : ''}
+          ${isB ? `<span class="ed-cmp-strip-badge is-b" ${isA ? 'style="left:32px;"' : ''}>B</span>` : ''}
+        </div>
+        <div class="ed-cmp-pick-meta">
+          <span class="ed-cmp-pick-name">${escapeHtml(it.filename)}</span>
+          <strong class="ed-cmp-pick-score">${(it.final_score || 0).toFixed(1)}</strong>
+        </div>
+      </button>
+    `;
+  }).join('');
+}
+
+function formatCompareDelta(selfVal, otherVal) {
+  const d = (Number(selfVal) || 0) - (Number(otherVal) || 0);
+  if (Math.abs(d) < 0.05) return '';
+  return `<em class="ed-cmp-delta ${d > 0 ? 'is-pos' : 'is-neg'}">${d > 0 ? '+' : ''}${d.toFixed(1)}</em>`;
+}
+
 function updateComparison() {
   const selA = document.getElementById('comp-a-select');
   const selB = document.getElementById('comp-b-select');
@@ -1435,45 +1652,61 @@ function updateComparison() {
   if (selA && String(selA.value) !== String(a.id)) selA.value = String(a.id);
   if (selB && String(selB.value) !== String(b.id)) selB.value = String(b.id);
 
-  content.innerHTML = [a, b].map((item, idx) => `
-    <div class="compare-col">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-        <h3 style="margin:0;">사진 ${idx === 0 ? 'A' : 'B'}: ${escapeHtml(item.filename)}</h3>
-        <span class="score-grade">${escapeHtml(item.grade || '-')}</span>
-      </div>
-      <img class="compare-img" src="/api/image/${item.id}">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin:16px 0;">
-        <span style="font-weight:700;font-size:1.1rem">종합 점수</span>
-        <strong style="font-size:2.2rem;color:var(--blue)">${(item.final_score || 0).toFixed(1)}<small style="font-size:0.9rem;color:var(--muted)"> / 10</small></strong>
-      </div>
-      <div class="mini-scores" style="font-size:0.84rem;padding:12px;">
-        <div><span>구도</span><strong>${(item.composition_score || 0).toFixed(1)}</strong></div>
-        <div><span>조명</span><strong>${(item.lighting_score || 0).toFixed(1)}</strong></div>
-        <div><span>색감</span><strong>${(item.color_score || 0).toFixed(1)}</strong></div>
-        <div><span>기술</span><strong>${(item.technique_score || 0).toFixed(1)}</strong></div>
-      </div>
-      <div class="final-reason-box" style="margin-bottom:12px;">
-        <b>한줄 총평:</b> ${escapeHtml(item.final_reason || '')}
-      </div>
-      <div class="strengths-box">
-        <h4>✓ 주요 장점</h4>
-        <ul>${(item.strengths || []).map(s => `<li>${escapeHtml(s)}</li>`).join('')}</ul>
-      </div>
-      <div class="improvements-box" style="margin-top:8px;">
-        <h4>✗ 단점 및 아쉬운 점</h4>
-        <ul>${(item.improvements || []).map(i => `<li>${escapeHtml(i)}</li>`).join('')}</ul>
-      </div>
-      ${item.cross_check_opinion ? `
-        <div class="cross-check-compare-box">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-            <b class="cross-check-comp-title">🤝 ${/gemini/i.test(item.cross_check_opinion.model || '') ? 'Gemini' : 'OpenAI'} 크로스 체크 (${escapeHtml(item.cross_check_opinion.model || (/gemini/i.test(item.cross_check_opinion.model || '') ? 'Gemini Flash-Lite' : 'GPT-6 Luna'))})</b>
-            <strong class="cross-check-comp-score">${item.cross_check_opinion.score !== undefined && item.cross_check_opinion.score !== null ? Number(item.cross_check_opinion.score).toFixed(1) : '-'}점</strong>
+  renderCompareToolbar(a, b, dataList);
+  renderCompareFilmstrip(a, b, dataList);
+
+  content.innerHTML = [a, b].map((item, idx) => {
+    const other = idx === 0 ? b : a;
+    const slot = idx === 0 ? 'a' : 'b';
+    return `
+      <div class="compare-col ed-cmp-col">
+        <div class="ed-cmp-col-head">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+            <span class="ed-cmp-slot-badge is-${slot}">${slot.toUpperCase()}</span>
+            <h3 class="ed-cmp-col-title">${escapeHtml(item.filename)}</h3>
           </div>
-          <div class="cross-check-comp-reason">${escapeHtml(item.cross_check_opinion.reason || '')}</div>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+            <span class="score-grade">${escapeHtml(item.grade || '-')}</span>
+            <button type="button" class="ed-cmp-col-change" onclick="openComparePicker('${slot}')">변경</button>
+          </div>
         </div>
-      ` : ''}
-    </div>
-  `).join('');
+        <img class="compare-img" src="/api/image/${item.id}" alt="${escapeHtml(item.filename)}" onclick="openDetailModal(${item.id})" style="cursor:zoom-in;" title="클릭하여 원본 상세 보기">
+        <div class="ed-cmp-total-row">
+          <span class="ed-cmp-total-lbl">종합 점수</span>
+          <div style="display:flex;align-items:baseline;gap:6px;">
+            ${formatCompareDelta(item.final_score, other.final_score)}
+            <strong class="ed-cmp-total-val">${(item.final_score || 0).toFixed(1)}<small> / 10</small></strong>
+          </div>
+        </div>
+        <div class="mini-scores ed-cmp-mini-scores">
+          <div><span>구도</span><strong>${(item.composition_score || 0).toFixed(1)}${formatCompareDelta(item.composition_score, other.composition_score)}</strong></div>
+          <div><span>조명</span><strong>${(item.lighting_score || 0).toFixed(1)}${formatCompareDelta(item.lighting_score, other.lighting_score)}</strong></div>
+          <div><span>색감</span><strong>${(item.color_score || 0).toFixed(1)}${formatCompareDelta(item.color_score, other.color_score)}</strong></div>
+          <div><span>기술</span><strong>${(item.technique_score || 0).toFixed(1)}${formatCompareDelta(item.technique_score, other.technique_score)}</strong></div>
+        </div>
+        <div class="final-reason-box">
+          <b>총평</b> ${escapeHtml(item.final_reason || '')}
+        </div>
+        <div class="strengths-box">
+          <h4>강점</h4>
+          <ul>${(item.strengths || []).map(s => `<li>${escapeHtml(s)}</li>`).join('')}</ul>
+        </div>
+        <div class="improvements-box" style="margin-top:8px;">
+          <h4>보완점</h4>
+          <ul>${(item.improvements || []).map(i => `<li>${escapeHtml(i)}</li>`).join('')}</ul>
+        </div>
+        ${item.cross_check_opinion ? `
+          <div class="cross-check-compare-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+              <b class="cross-check-comp-title">${/gemini/i.test(item.cross_check_opinion.model || '') ? 'Gemini' : 'OpenAI'} 크로스 체크 (${escapeHtml(item.cross_check_opinion.model || (/gemini/i.test(item.cross_check_opinion.model || '') ? 'Gemini Flash-Lite' : 'GPT-6 Luna'))})</b>
+              <strong class="cross-check-comp-score">${item.cross_check_opinion.score !== undefined && item.cross_check_opinion.score !== null ? Number(item.cross_check_opinion.score).toFixed(1) : '-'}점</strong>
+            </div>
+            <div class="cross-check-comp-reason">${escapeHtml(item.cross_check_opinion.reason || '')}</div>
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }).join('');
 }
 
 // Global exports
@@ -1487,3 +1720,13 @@ window.renderTagStatRow = renderTagStatRow;
 window.renderCategoryTagRow = renderCategoryTagRow;
 window.populateCompareSelects = populateCompareSelects;
 window.updateComparison = updateComparison;
+window.setCompareActiveSlot = setCompareActiveSlot;
+window.selectCompareFilmstripItem = selectCompareFilmstripItem;
+window.swapCompareSlots = swapCompareSlots;
+window.loadBurstPairToCompare = loadBurstPairToCompare;
+window.stepCompareFilmstrip = stepCompareFilmstrip;
+window.openCompareWithPair = openCompareWithPair;
+window.openComparePicker = openComparePicker;
+window.closeComparePicker = closeComparePicker;
+window.setComparePickerFilter = setComparePickerFilter;
+window.renderComparePickerGrid = renderComparePickerGrid;

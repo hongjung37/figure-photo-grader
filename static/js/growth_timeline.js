@@ -46,14 +46,14 @@ let timelineActiveMetrics = {
 };
 
 const TIMELINE_METRIC_CONFIG = {
-  avg: { key: 'avg', label: 'AI 종합 평균', color: '#4f46e5', darkColor: '#60a5fa', strokeWidth: 3.2 },
-  top25: { key: 'top25', label: '🎯 상위 25%(A컷)', color: '#0d9488', darkColor: '#2dd4bf', strokeWidth: 2.8, dash: '5 3' },
-  best: { key: 'best', label: '👑 AI 최고점', color: '#f59e0b', darkColor: '#fbbf24', strokeWidth: 2.2, dash: '3 2' },
-  userAvg: { key: 'userAvg', label: '👤 내 점수 평균', color: '#e11d48', darkColor: '#fb7185', strokeWidth: 3.0 },
-  comp: { key: 'comp', label: '구도', color: '#10b981', darkColor: '#34d399', strokeWidth: 2 },
-  light: { key: 'light', label: '조명', color: '#f97316', darkColor: '#fb923c', strokeWidth: 2 },
-  color: { key: 'color', label: '색감', color: '#ec4899', darkColor: '#f472b6', strokeWidth: 2 },
-  tech: { key: 'tech', label: '기술', color: '#8b5cf6', darkColor: '#a78bfa', strokeWidth: 2 }
+  avg: { key: 'avg', label: 'AI 평균', color: 'var(--chart-ai)', strokeWidth: 2.2, dash: '' },
+  top25: { key: 'top25', label: '상위 25% (A컷)', color: 'var(--chart-top25)', strokeWidth: 1.6, dash: '5 3' },
+  best: { key: 'best', label: 'AI 최고점', color: 'var(--chart-best)', strokeWidth: 1.2, dash: '2 3' },
+  userAvg: { key: 'userAvg', label: '내 점수 평균', color: 'var(--chart-user)', strokeWidth: 1.9, dash: '' },
+  comp: { key: 'comp', label: '구도', color: 'var(--chart-comp)', strokeWidth: 1.3, dash: '' },
+  light: { key: 'light', label: '조명', color: 'var(--chart-light)', strokeWidth: 1.3, dash: '4 2' },
+  color: { key: 'color', label: '색감', color: 'var(--chart-color)', strokeWidth: 1.3, dash: '2 2' },
+  tech: { key: 'tech', label: '기술', color: 'var(--chart-tech)', strokeWidth: 1.3, dash: '' }
 };
 
 let timelineTooltipTimer = null;
@@ -77,6 +77,8 @@ function hideTimelineTooltip() {
   cancelHideTimelineTooltip();
   const tooltip = document.getElementById('timeline-tooltip');
   if (tooltip) tooltip.style.display = 'none';
+  const crosshair = document.getElementById('timeline-crosshair');
+  if (crosshair) crosshair.style.display = 'none';
 }
 window.hideTimelineTooltip = hideTimelineTooltip;
 
@@ -537,17 +539,77 @@ function jumpToTimelineDate(pointKey, groupingMode) {
 window.jumpToTimelineDate = jumpToTimelineDate;
 
 /**
- * Generate pure SVG chart
+ * Build a smooth monotone cubic spline SVG path (no overshoot on sparse peaks)
+ */
+function buildMonotoneSplinePath(pts) {
+  if (!pts || pts.length === 0) return '';
+  if (pts.length === 1) return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  if (pts.length === 2) {
+    return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)} L ${pts[1].x.toFixed(1)} ${pts[1].y.toFixed(1)}`;
+  }
+
+  const n = pts.length;
+  const dx = new Array(n - 1);
+  const dy = new Array(n - 1);
+  const m = new Array(n - 1);
+  for (let i = 0; i < n - 1; i++) {
+    dx[i] = pts[i + 1].x - pts[i].x;
+    dy[i] = pts[i + 1].y - pts[i].y;
+    m[i] = dx[i] !== 0 ? dy[i] / dx[i] : 0;
+  }
+
+  const tangents = new Array(n);
+  tangents[0] = m[0];
+  tangents[n - 1] = m[n - 2];
+  for (let i = 1; i < n - 1; i++) {
+    if (m[i - 1] * m[i] <= 0) {
+      tangents[i] = 0;
+    } else {
+      tangents[i] = (m[i - 1] + m[i]) / 2;
+    }
+  }
+
+  // Fritsch-Carlson monotonicity clamp
+  for (let i = 0; i < n - 1; i++) {
+    if (m[i] === 0) {
+      tangents[i] = 0;
+      tangents[i + 1] = 0;
+    } else {
+      const a = tangents[i] / m[i];
+      const b = tangents[i + 1] / m[i];
+      const s = a * a + b * b;
+      if (s > 9) {
+        const t = 3 / Math.sqrt(s);
+        tangents[i] = t * a * m[i];
+        tangents[i + 1] = t * b * m[i];
+      }
+    }
+  }
+
+  let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  for (let i = 0; i < n - 1; i++) {
+    const h = dx[i];
+    const cp1x = pts[i].x + h / 3;
+    const cp1y = pts[i].y + (tangents[i] * h) / 3;
+    const cp2x = pts[i + 1].x - h / 3;
+    const cp2y = pts[i + 1].y - (tangents[i + 1] * h) / 3;
+    d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${pts[i + 1].x.toFixed(1)} ${pts[i + 1].y.toFixed(1)}`;
+  }
+  return d;
+}
+
+/**
+ * Generate clean editorial SVG chart
  */
 function renderTimelineSvg(points) {
   if (!points || points.length === 0) return '';
 
   const svgWidth = 1000;
-  const svgHeight = 400;
-  const padLeft = 60;
-  const padRight = 40;
-  const padTop = 35;
-  const padBottom = 65;
+  const svgHeight = 360;
+  const padLeft = 48;
+  const padRight = 28;
+  const padTop = 26;
+  const padBottom = 56;
   const chartWidth = svgWidth - padLeft - padRight;
   const chartHeight = svgHeight - padTop - padBottom;
 
@@ -569,12 +631,16 @@ function renderTimelineSvg(points) {
 
   if (allVals.length > 0) {
     const rawMin = Math.min(...allVals);
-    minScore = Math.max(0, Math.floor(rawMin - 0.5));
-    if (minScore > 5.0) minScore = 5.0;
+    const rawMax = Math.max(...allVals);
+    minScore = Math.max(0, Math.floor((rawMin - 0.3) * 2) / 2);
+    maxScore = Math.min(10, Math.ceil((rawMax + 0.2) * 2) / 2);
+    if (maxScore - minScore < 2.0) {
+      minScore = Math.max(0, maxScore - 2.0);
+    }
   }
   const scoreRange = (maxScore - minScore) || 1;
 
-  // Helper coordinate mappers
+  // Coordinate mappers
   const getX = (i) => {
     if (points.length <= 1) return padLeft + chartWidth / 2;
     return padLeft + (i / (points.length - 1)) * chartWidth;
@@ -584,43 +650,41 @@ function renderTimelineSvg(points) {
     return padTop + chartHeight - ((clamped - minScore) / scoreRange) * chartHeight;
   };
 
-  // Horizontal Grid Lines & Score labels
+  // Subtle horizontal hairline gridlines only
   let gridLinesHtml = '';
-  const step = 1.0;
-  for (let s = minScore; s <= maxScore; s += step) {
+  const step = scoreRange <= 3.0 ? 0.5 : 1.0;
+  for (let s = Math.ceil(minScore / step) * step; s <= maxScore + 0.001; s += step) {
     const y = getY(s);
+    const isBaseline = Math.abs(s - minScore) < 0.01;
     gridLinesHtml += `
-      <line x1="${padLeft}" y1="${y}" x2="${svgWidth - padRight}" y2="${y}" stroke="currentColor" stroke-opacity="0.1" stroke-dasharray="3 3" />
-      <text x="${padLeft - 10}" y="${y + 4}" font-size="11" font-weight="700" fill="currentColor" opacity="0.6" text-anchor="end">${s.toFixed(1)}</text>
+      <line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${svgWidth - padRight}" y2="${y.toFixed(1)}"
+        stroke="var(--line)" stroke-width="${isBaseline ? 1.1 : 0.8}" stroke-opacity="${isBaseline ? 1 : 0.8}" />
+      <text x="${padLeft - 10}" y="${(y + 3.5).toFixed(1)}" font-size="10.5" font-weight="500"
+        fill="var(--subtle)" text-anchor="end" style="font-variant-numeric:tabular-nums;">${s.toFixed(1)}</text>
     `;
   }
 
-  // Defs: Gradients
+  // Soft minimal monochrome area wash beneath AI average
   const defsHtml = `
     <defs>
-      <linearGradient id="timelineAvgGradient" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#4f46e5" stop-opacity="0.28" />
-        <stop offset="100%" stop-color="#4f46e5" stop-opacity="0.0" />
+      <linearGradient id="timelineAvgWash" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="var(--ink)" stop-opacity="0.09" />
+        <stop offset="100%" stop-color="var(--ink)" stop-opacity="0.0" />
       </linearGradient>
-      <filter id="timelineDotGlow" x="-50%" y="-50%" width="200%" height="200%">
-        <feDropShadow dx="0" dy="2" stdDeviation="2" flood-opacity="0.25" />
-      </filter>
     </defs>
   `;
 
-  // Average Area fill (if avg active)
   let areaFillHtml = '';
   if (timelineActiveMetrics.avg && points.length > 1) {
-    let pathD = `M ${getX(0)} ${getY(points[0].avgFinal)}`;
-    for (let i = 1; i < points.length; i++) {
-      pathD += ` L ${getX(i)} ${getY(points[i].avgFinal)}`;
-    }
-    pathD += ` L ${getX(points.length - 1)} ${padTop + chartHeight} L ${getX(0)} ${padTop + chartHeight} Z`;
-    areaFillHtml = `<path d="${pathD}" fill="url(#timelineAvgGradient)" />`;
+    const avgPts = points.map((p, i) => ({ x: getX(i), y: getY(p.avgFinal) }));
+    const curveD = buildMonotoneSplinePath(avgPts);
+    const baseY = (padTop + chartHeight).toFixed(1);
+    const areaD = `${curveD} L ${avgPts[avgPts.length - 1].x.toFixed(1)} ${baseY} L ${avgPts[0].x.toFixed(1)} ${baseY} Z`;
+    areaFillHtml = `<path d="${areaD}" fill="url(#timelineAvgWash)" />`;
   }
 
-  // Metric Lines
-  const metricKeys = ['avg', 'top25', 'best', 'userAvg', 'comp', 'light', 'color', 'tech'];
+  // Smooth Metric Curves
+  const metricKeys = ['best', 'comp', 'light', 'color', 'tech', 'top25', 'userAvg', 'avg'];
   const metricPropMap = {
     avg: 'avgFinal',
     top25: 'top25Avg',
@@ -638,95 +702,118 @@ function renderTimelineSvg(points) {
     const cfg = TIMELINE_METRIC_CONFIG[mKey];
     const valProp = metricPropMap[mKey];
 
-    if (mKey === 'userAvg') {
-      const validPoints = points.map((p, idx) => ({ p, idx })).filter(item => item.p.userAvg !== null && !isNaN(item.p.userAvg));
-      if (validPoints.length > 1) {
-        const polyPoints = validPoints.map(item => `${getX(item.idx).toFixed(1)},${getY(item.p.userAvg).toFixed(1)}`).join(' ');
-        linesHtml += `
-          <polyline points="${polyPoints}" fill="none" stroke="${cfg.color}" stroke-width="${cfg.strokeWidth}"
-            stroke-linejoin="round" stroke-linecap="round" />
-        `;
-      }
-    } else {
-      if (points.length > 1) {
-        const polyPoints = points.map((p, i) => `${getX(i).toFixed(1)},${getY(p[valProp]).toFixed(1)}`).join(' ');
-        linesHtml += `
-          <polyline points="${polyPoints}" fill="none" stroke="${cfg.color}" stroke-width="${cfg.strokeWidth}"
-            ${cfg.dash ? `stroke-dasharray="${cfg.dash}"` : ''} stroke-linejoin="round" stroke-linecap="round" />
-        `;
-      }
+    const seriesPts = points
+      .map((p, idx) => ({ val: p[valProp], x: getX(idx), y: p[valProp] !== null && !isNaN(p[valProp]) ? getY(p[valProp]) : null }))
+      .filter(pt => pt.y !== null);
+
+    if (seriesPts.length > 1) {
+      const d = buildMonotoneSplinePath(seriesPts);
+      linesHtml += `
+        <path d="${d}" fill="none" stroke="${cfg.color}" stroke-width="${cfg.strokeWidth}"
+          ${cfg.dash ? `stroke-dasharray="${cfg.dash}"` : ''} stroke-linejoin="round" stroke-linecap="round" />
+      `;
     }
   }
 
-  // Points, X-Axis ticks, and interactive hover targets
+  // Smart X-Axis tick placement (prevents final label collision like "11/122/22")
+  const minLabelGap = 62;
+  const labelIndices = [];
+  if (points.length === 1) {
+    labelIndices.push(0);
+  } else {
+    let lastLabelX = -Infinity;
+    for (let i = 0; i < points.length; i++) {
+      const x = getX(i);
+      const isLast = i === points.length - 1;
+      if (isLast) {
+        if (labelIndices.length > 0 && x - lastLabelX < minLabelGap) {
+          labelIndices.pop();
+        }
+        labelIndices.push(i);
+      } else if (x - lastLabelX >= minLabelGap) {
+        labelIndices.push(i);
+        lastLabelX = x;
+      }
+    }
+  }
+  const labelIdxSet = new Set(labelIndices);
+
   let pointsHtml = '';
   let xLabelsHtml = '';
-  const labelInterval = points.length > 20 ? 3 : (points.length > 10 ? 2 : 1);
+  const denseMode = points.length > 18;
+  const hitHalfW = points.length > 1 ? Math.max(8, Math.min(22, chartWidth / (points.length * 2))) : 28;
 
   points.forEach((p, i) => {
     const x = getX(i);
     const yAvg = getY(p.avgFinal);
-    const yBest = getY(p.bestFinal);
 
-    // X Axis Label
-    if (i % labelInterval === 0 || i === points.length - 1) {
+    if (labelIdxSet.has(i)) {
+      const isFirst = i === 0 && points.length > 1;
+      const isLast = i === points.length - 1 && points.length > 1;
+      const anchor = isFirst ? 'start' : (isLast ? 'end' : 'middle');
       xLabelsHtml += `
-        <text x="${x}" y="${svgHeight - padBottom + 20}" font-size="11" font-weight="700" fill="currentColor" opacity="0.8" text-anchor="middle">
-          ${p.label}
-        </text>
-        <text x="${x}" y="${svgHeight - padBottom + 35}" font-size="9.5" font-weight="600" fill="currentColor" opacity="0.5" text-anchor="middle">
-          ${p.count}장
-        </text>
+        <text x="${x.toFixed(1)}" y="${svgHeight - padBottom + 20}" font-size="10.5" font-weight="600"
+          fill="var(--ink)" text-anchor="${anchor}" style="font-variant-numeric:tabular-nums;">${safeEscapeHtml(p.label)}</text>
+        <text x="${x.toFixed(1)}" y="${svgHeight - padBottom + 34}" font-size="9.5" font-weight="400"
+          fill="var(--subtle)" text-anchor="${anchor}" style="font-variant-numeric:tabular-nums;">${p.count}장</text>
       `;
     }
 
-    // Dots for active metrics with click handlers
-    if (timelineActiveMetrics.best) {
+    // Restrained minimal markers (no drop-shadow glow, no oversized squares)
+    const dotR = denseMode ? 2.4 : 3.2;
+    if (timelineActiveMetrics.best && (!denseMode || points.length <= 24)) {
       pointsHtml += `
-        <circle cx="${x}" cy="${yBest}" r="4.2" fill="#f59e0b" stroke="#ffffff" stroke-width="1.5"
-          style="cursor:pointer;pointer-events:all;"
-          onclick="jumpToTimelineDate('${p.key}', '${timelineGrouping}')" />
+        <circle cx="${x.toFixed(1)}" cy="${getY(p.bestFinal).toFixed(1)}" r="${(dotR * 0.72).toFixed(1)}"
+          fill="var(--chart-best)" style="cursor:pointer;" onclick="jumpToTimelineDate('${p.key}', '${timelineGrouping}')" />
       `;
     }
-    if (timelineActiveMetrics.top25) {
+    if (timelineActiveMetrics.top25 && !denseMode) {
       pointsHtml += `
-        <rect x="${x - 3.5}" y="${getY(p.top25Avg) - 3.5}" width="7" height="7" rx="1.5" fill="#0d9488" stroke="#ffffff" stroke-width="1.5"
-          style="cursor:pointer;pointer-events:all;"
+        <circle cx="${x.toFixed(1)}" cy="${getY(p.top25Avg).toFixed(1)}" r="${(dotR * 0.85).toFixed(1)}"
+          fill="var(--paper)" stroke="var(--chart-top25)" stroke-width="1.5" style="cursor:pointer;"
           onclick="jumpToTimelineDate('${p.key}', '${timelineGrouping}')" />
       `;
     }
     if (timelineActiveMetrics.userAvg && p.userAvg !== null) {
       pointsHtml += `
-        <circle cx="${x}" cy="${getY(p.userAvg)}" r="4.5" fill="#e11d48" stroke="#ffffff" stroke-width="1.8"
-          style="cursor:pointer;pointer-events:all;"
+        <circle cx="${x.toFixed(1)}" cy="${getY(p.userAvg).toFixed(1)}" r="${(dotR * 0.92).toFixed(1)}"
+          fill="var(--chart-user)" stroke="var(--paper)" stroke-width="1.2" style="cursor:pointer;"
           onclick="jumpToTimelineDate('${p.key}', '${timelineGrouping}')" />
       `;
     }
     if (timelineActiveMetrics.avg) {
       pointsHtml += `
-        <circle cx="${x}" cy="${yAvg}" r="5.5" fill="#ffffff" stroke="#4f46e5" stroke-width="2.5" filter="url(#timelineDotGlow)"
-          style="cursor:pointer;pointer-events:all;"
+        <circle cx="${x.toFixed(1)}" cy="${yAvg.toFixed(1)}" r="${dotR.toFixed(1)}"
+          fill="var(--paper)" stroke="var(--chart-ai)" stroke-width="1.8" style="cursor:pointer;"
           onclick="jumpToTimelineDate('${p.key}', '${timelineGrouping}')" />
       `;
     }
 
-    // Solid transparent vertical hit area for smooth hover & click
+    // Invisible vertical column hit target
     pointsHtml += `
-      <rect x="${x - 18}" y="${padTop}" width="36" height="${chartHeight + 15}"
-        fill="#ffffff" opacity="0" pointer-events="all" style="cursor:pointer;"
+      <rect x="${(x - hitHalfW).toFixed(1)}" y="${padTop}" width="${(hitHalfW * 2).toFixed(1)}" height="${chartHeight + 12}"
+        fill="transparent" pointer-events="all" style="cursor:pointer;"
         data-point-idx="${i}" data-date="${p.key}"
-        onmouseenter="showTimelineTooltip(${i}, ${x}, ${yAvg}, event)"
+        onmouseenter="showTimelineTooltip(${i}, ${x.toFixed(1)}, ${yAvg.toFixed(1)}, event)"
         onmousemove="updateTimelineTooltipPos(event)"
         onmouseleave="scheduleHideTimelineTooltip()"
         onclick="jumpToTimelineDate('${p.key}', '${timelineGrouping}')" />
     `;
   });
 
+  // Dynamic hover crosshair line
+  const crosshairHtml = `
+    <line id="timeline-crosshair" x1="0" y1="${padTop}" x2="0" y2="${padTop + chartHeight}"
+      stroke="var(--ink)" stroke-width="1" stroke-dasharray="3 3" stroke-opacity="0.32"
+      style="display:none;pointer-events:none;" />
+  `;
+
   return `
     <svg viewBox="0 0 ${svgWidth} ${svgHeight}" class="timeline-chart-svg" style="width:100%;height:auto;display:block;">
       ${defsHtml}
       ${gridLinesHtml}
       ${areaFillHtml}
+      ${crosshairHtml}
       ${linesHtml}
       ${pointsHtml}
       ${xLabelsHtml}
@@ -744,54 +831,44 @@ function showTimelineTooltip(idx, xCoord, yCoord, event) {
   if (!points || !points[idx]) return;
   const p = points[idx];
 
+  const crosshair = document.getElementById('timeline-crosshair');
+  if (crosshair && typeof crosshair.setAttribute === 'function') {
+    crosshair.setAttribute('x1', xCoord);
+    crosshair.setAttribute('x2', xCoord);
+    crosshair.style.display = '';
+  }
+
   const tooltip = document.getElementById('timeline-tooltip');
   if (!tooltip) return;
 
-  const dateTitle = `📅 ${p.fullDate}`;
-
   const bestThumb = p.bestItem ? `
-    <div style="display:flex;align-items:center;gap:10px;margin:8px 0;padding:6px 8px;background:rgba(0,0,0,0.04);border-radius:8px;">
-      <img src="/api/image/${p.bestItem.id}" alt="${safeEscapeHtml(p.bestItem.filename || '')}" style="width:52px;height:52px;object-fit:cover;border-radius:6px;border:1px solid rgba(0,0,0,0.1);" onerror="this.style.display='none'">
+    <div class="ed-tt-best">
+      <img src="/api/image/${p.bestItem.id}" alt="${safeEscapeHtml(p.bestItem.filename || '')}" onerror="this.style.display='none'">
       <div style="flex:1;min-width:0;">
-        <div style="font-size:0.75rem;font-weight:800;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">👑 최고점 A컷: ${safeEscapeHtml(p.bestItem.filename || '')}</div>
-        <div style="font-size:0.73rem;color:#f59e0b;font-weight:900;margin-top:2px;">★ ${p.bestFinal}점 (${p.bestItem.grade || 'A'})</div>
+        <div class="ed-tt-best-label">최고점 컷 · ${p.bestFinal.toFixed(1)}</div>
+        <div class="ed-tt-best-name">${safeEscapeHtml(p.bestItem.filename || '')}</div>
       </div>
     </div>
   ` : '';
 
   tooltip.innerHTML = `
-    <div style="font-size:0.86rem;font-weight:800;color:var(--navy);display:flex;justify-content:space-between;align-items:center;gap:8px;">
-      <span>${dateTitle}</span>
-      <span style="font-size:0.72rem;background:#4f46e5;color:#fff;padding:2px 7px;border-radius:999px;font-weight:700;">📸 ${p.count}장</span>
+    <div class="ed-tt-head">
+      <span class="ed-tt-date">${safeEscapeHtml(p.fullDate)}</span>
+      <span class="ed-tt-count">${p.count}장</span>
     </div>
     ${bestThumb}
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;font-size:0.76rem;">
-      <div style="background:var(--card-sub, #f8fafc);padding:5px 7px;border-radius:6px;border:1px solid var(--line,#e2e8f0);">
-        <strong style="color:#4f46e5;">AI 평균:</strong> ★ ${p.avgFinal}점
-      </div>
-      <div style="background:var(--card-sub, #f8fafc);padding:5px 7px;border-radius:6px;border:1px solid var(--line,#e2e8f0);">
-        <strong style="color:#0d9488;">상위 25%:</strong> ★ ${p.top25Avg}점
-      </div>
-      <div style="background:var(--card-sub, #f8fafc);padding:5px 7px;border-radius:6px;border:1px solid var(--line,#e2e8f0);">
-        <strong style="color:#f59e0b;">AI 최고점:</strong> ★ ${p.bestFinal}점
-      </div>
-      <div style="background:var(--card-sub, #f8fafc);padding:5px 7px;border-radius:6px;border:1px solid var(--line,#e2e8f0);">
-        <strong style="color:#e11d48;">내 평가:</strong> ${p.userAvg !== null ? '★ ' + p.userAvg + '점 (' + p.userCount + '장)' : '-'}
-      </div>
-      <div style="background:var(--card-sub, #f8fafc);padding:5px 7px;border-radius:6px;border:1px solid var(--line,#e2e8f0);">
-        <strong style="color:#10b981;">구도:</strong> ${p.avgComp} · <strong style="color:#f97316;">조명:</strong> ${p.avgLight}
-      </div>
-      <div style="background:var(--card-sub, #f8fafc);padding:5px 7px;border-radius:6px;border:1px solid var(--line,#e2e8f0);">
-        <strong style="color:#ec4899;">색감:</strong> ${p.avgColor} · <strong style="color:#8b5cf6;">기술:</strong> ${p.avgTech}
-      </div>
+    <div class="ed-tt-rows">
+      <div class="ed-tt-row"><span><i class="ed-tt-dot" style="background:var(--chart-ai);"></i>AI 평균</span><strong>${p.avgFinal.toFixed(1)}</strong></div>
+      <div class="ed-tt-row"><span><i class="ed-tt-dot" style="background:var(--chart-top25);"></i>상위 25%</span><strong>${p.top25Avg.toFixed(1)}</strong></div>
+      <div class="ed-tt-row"><span><i class="ed-tt-dot" style="background:var(--chart-best);"></i>AI 최고점</span><strong>${p.bestFinal.toFixed(1)}</strong></div>
+      <div class="ed-tt-row"><span><i class="ed-tt-dot" style="background:var(--chart-user);"></i>내 평가</span><strong>${p.userAvg !== null ? `${p.userAvg.toFixed(1)} <small>(${p.userCount})</small>` : '—'}</strong></div>
     </div>
-    <div style="margin-top:10px;padding-top:8px;border-top:1px dashed var(--line,#e2e8f0);text-align:center;">
-      <button type="button" class="upload-btn"
-        style="padding:6px 14px;font-size:0.76rem;background:#4f46e5;color:#fff;border:none;border-radius:8px;width:100%;cursor:pointer;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:6px;box-shadow:0 2px 6px rgba(79,70,229,0.3);"
-        onclick="jumpToTimelineDate('${p.key}', '${timelineGrouping}')">
-        <span>📸</span> <span>이 기간 사진 갤러리 열기 (${p.count}장) ➔</span>
-      </button>
+    <div class="ed-tt-subs">
+      구도 ${p.avgComp} · 조명 ${p.avgLight} · 색감 ${p.avgColor} · 기술 ${p.avgTech}
     </div>
+    <button type="button" class="ed-tt-link" onclick="jumpToTimelineDate('${p.key}', '${timelineGrouping}')">
+      이 구간 사진 보기 (${p.count}장) →
+    </button>
   `;
 
   tooltip.style.display = 'block';
@@ -805,20 +882,20 @@ function updateTimelineTooltipPos(event) {
   if (!tooltip || !wrap || !event) return;
 
   const wrapRect = wrap.getBoundingClientRect();
-  let mouseX = event.clientX - wrapRect.left;
-  let mouseY = event.clientY - wrapRect.top;
+  const mouseX = event.clientX - wrapRect.left;
+  const mouseY = event.clientY - wrapRect.top;
 
-  const ttWidth = 280;
-  const ttHeight = 250;
+  const ttWidth = 250;
+  const ttHeight = 225;
 
   let left = mouseX + 16;
   if (left + ttWidth > wrapRect.width) {
     left = mouseX - ttWidth - 16;
   }
   let top = mouseY - 40;
-  if (top < 10) top = 10;
+  if (top < 8) top = 8;
   if (top + ttHeight > wrapRect.height) {
-    top = Math.max(10, wrapRect.height - ttHeight - 10);
+    top = Math.max(8, wrapRect.height - ttHeight - 8);
   }
 
   tooltip.style.left = `${left}px`;
@@ -833,245 +910,179 @@ function renderGrowthTimeline() {
   const container = document.getElementById('timeline-view');
   if (!container) return;
 
-  const rawAll = (typeof allData !== 'undefined' && Array.isArray(allData)) ? allData : [];
   const points = computeGrowthTimelineData(timelineGrouping);
   const kpis = computeTimelineKPIs(points);
   const activeFilterLabel = getTimelineActiveFiltersInfo();
 
   if (!points || points.length === 0) {
     container.innerHTML = `
-      <div style="text-align:center;padding:70px 20px;color:var(--muted);background:var(--card);border:1px dashed var(--line);border-radius:16px;">
-        <div style="font-size:2.4rem;margin-bottom:12px;">📈</div>
-        <div style="font-size:1.15rem;font-weight:800;color:var(--navy);margin-bottom:8px;">타임라인을 표시할 촬영 데이터가 없습니다.</div>
-        <p style="font-size:0.86rem;max-width:500px;margin:0 auto 16px;">
+      <div class="ed-empty-panel">
+        <div style="font-size:1rem;font-weight:700;color:var(--ink);margin-bottom:6px;">타임라인을 표시할 촬영 데이터가 없습니다.</div>
+        <p style="font-size:0.84rem;color:var(--muted);max-width:460px;margin:0 auto 14px;">
           ${activeFilterLabel
-            ? `현재 선택된 필터 [${activeFilterLabel}]에 일치하는 사진이 없습니다. 필터를 해제해 보세요.`
-            : '사진을 업로드하여 첫 번째 피규어 사진 분석을 진행해 보세요!'}
+            ? `현재 필터 [${safeEscapeHtml(activeFilterLabel)}]에 일치하는 사진이 없습니다.`
+            : '사진을 업로드하여 첫 번째 분석을 진행해 보세요.'}
         </p>
         ${activeFilterLabel ? `
-          <button type="button" class="filter-btn" style="padding:6px 16px;font-weight:700;color:#4f46e5;border-color:#818cf8;" onclick="resetTimelineSubFilters()">✕ 필터 해제하고 전체 보기</button>
+          <button type="button" class="filter-btn" onclick="resetTimelineSubFilters()">필터 해제</button>
         ` : ''}
       </div>
     `;
     return;
   }
 
-  // Top-25% Growth Delta Badge
-  let top25GrowthBadge = '';
+  let top25DeltaClass = '';
+  let top25DeltaText = '변동 없음';
   if (kpis.top25Delta > 0) {
-    top25GrowthBadge = `<span style="color:#0d9488;font-weight:800;">+${kpis.top25Delta.toFixed(1)}점 상승 ↗</span>`;
+    top25DeltaClass = 'is-pos';
+    top25DeltaText = `+${kpis.top25Delta.toFixed(1)}`;
   } else if (kpis.top25Delta < 0) {
-    top25GrowthBadge = `<span style="color:#ef4444;font-weight:800;">${kpis.top25Delta.toFixed(1)}점 ↘</span>`;
-  } else {
-    top25GrowthBadge = `<span style="color:var(--muted);font-weight:800;">유지 (변화 없음)</span>`;
+    top25DeltaClass = 'is-neg';
+    top25DeltaText = `${kpis.top25Delta.toFixed(1)}`;
   }
 
-  // Metric Toggle Buttons HTML
   const metricButtonsHtml = Object.keys(TIMELINE_METRIC_CONFIG).map(mKey => {
     const cfg = TIMELINE_METRIC_CONFIG[mKey];
     const isActive = timelineActiveMetrics[mKey];
     return `
       <button type="button"
-              class="filter-btn slim-btn ${isActive ? 'active' : ''}"
+              class="ed-legend-btn ${isActive ? 'active' : ''}"
               onclick="toggleTimelineMetric('${mKey}')"
-              style="padding:3px 10px;font-size:0.75rem;border-radius:999px;${isActive ? `background:${cfg.color};color:#ffffff;border-color:${cfg.color};font-weight:800;` : 'opacity:0.7;'}"
-              title="${cfg.label} 점수 추이선 표시/숨김">
-        <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${isActive ? '#fff' : cfg.color};margin-right:4px;"></span>
-        ${cfg.label}
+              title="${cfg.label} 추이선 표시/숨김">
+        <span class="ed-legend-swatch ${cfg.dash ? 'is-dashed' : ''}" style="border-top-color:${cfg.color};"></span>
+        <span>${cfg.label}</span>
       </button>
     `;
   }).join('');
 
-  // Top Toolbar & Switchers
   const toolbarHtml = `
-    <div class="timeline-top-bar" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 20px;margin-bottom:20px;box-shadow:0 2px 8px rgba(0,0,0,0.03);">
+    <div class="ed-section-head">
       <div>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-          <h2 style="margin:0;font-size:1.18rem;font-weight:800;color:var(--navy);display:flex;align-items:center;gap:8px;">
-            <span>📈</span> 사진 성장 & 점수 발전 타임라인
-          </h2>
+          <h2 class="ed-section-title">성장 타임라인</h2>
           ${activeFilterLabel ? `
-            <span style="display:inline-flex;align-items:center;gap:5px;background:rgba(79,70,229,0.08);color:#4f46e5;border:1px solid rgba(99,102,241,0.3);padding:3px 10px;border-radius:999px;font-size:0.75rem;font-weight:700;">
-              <span>필터: ${safeEscapeHtml(activeFilterLabel)}</span>
-              <button type="button" onclick="resetTimelineSubFilters()" style="border:none;background:transparent;color:#4f46e5;font-weight:800;cursor:pointer;padding:0 2px;" title="필터 해제">✕</button>
+            <span class="active-adv-pill">
+              ${safeEscapeHtml(activeFilterLabel)}
+              <button type="button" onclick="resetTimelineSubFilters()" title="필터 해제">×</button>
             </span>
           ` : ''}
         </div>
-        <span style="font-size:0.78rem;color:var(--muted);margin-top:3px;display:block;">
-          촬영 시기(일별·주별·월별·분기·누적 마일리지)에 따른 AI 종합 평균, 상위 25% A컷 풀, 내 직접 평가의 발전 궤적을 비교합니다.
-        </span>
+        <p class="ed-section-sub">
+          촬영 시기에 따른 AI 종합 평균, 상위 25% A컷 풀, 내 직접 평가의 변화 궤적
+        </p>
       </div>
 
-      <!-- Granularity Multi-Scale Switcher -->
-      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-        <span style="font-size:0.76rem;font-weight:700;color:var(--muted);margin-right:2px;">집계 스케일:</span>
-        <div style="display:inline-flex;background:var(--filter-btn-bg, #e2e8f0);border:1px solid var(--line, #cbd5e1);border-radius:10px;padding:3px;gap:2px;flex-wrap:wrap;">
-          <button type="button" class="toggle-logic-btn ${timelineGrouping === 'session' ? 'active' : ''}" onclick="setTimelineGrouping('session')" style="font-size:0.75rem;padding:3px 9px;" title="출사 날짜(세션) 단위">
-            📅 일별
-          </button>
-          <button type="button" class="toggle-logic-btn ${timelineGrouping === 'weekly' ? 'active' : ''}" onclick="setTimelineGrouping('weekly')" style="font-size:0.75rem;padding:3px 9px;" title="주간(Weekly) 단위 집계">
-            🗓️ 주별
-          </button>
-          <button type="button" class="toggle-logic-btn ${timelineGrouping === 'monthly' ? 'active' : ''}" onclick="setTimelineGrouping('monthly')" style="font-size:0.75rem;padding:3px 9px;" title="월간(Monthly) 단위 집계">
-            📆 월별
-          </button>
-          <button type="button" class="toggle-logic-btn ${timelineGrouping === 'quarterly' ? 'active' : ''}" onclick="setTimelineGrouping('quarterly')" style="font-size:0.75rem;padding:3px 9px;" title="분기·계절(Quarterly) 단위 집계">
-            🍂 분기·계절
-          </button>
-          <button type="button" class="toggle-logic-btn ${timelineGrouping === 'mileage' ? 'active' : ''}" onclick="setTimelineGrouping('mileage')" style="font-size:0.75rem;padding:3px 9px;color:#0d9488;font-weight:800;" title="셔터 누적 20장 단위 마일리지 레벨업 뷰">
-            🎯 누적 20컷
-          </button>
-        </div>
+      <div class="ed-seg-group">
+        <button type="button" class="toggle-logic-btn ${timelineGrouping === 'session' ? 'active' : ''}" onclick="setTimelineGrouping('session')">일별</button>
+        <button type="button" class="toggle-logic-btn ${timelineGrouping === 'weekly' ? 'active' : ''}" onclick="setTimelineGrouping('weekly')">주별</button>
+        <button type="button" class="toggle-logic-btn ${timelineGrouping === 'monthly' ? 'active' : ''}" onclick="setTimelineGrouping('monthly')">월별</button>
+        <button type="button" class="toggle-logic-btn ${timelineGrouping === 'quarterly' ? 'active' : ''}" onclick="setTimelineGrouping('quarterly')">분기</button>
+        <button type="button" class="toggle-logic-btn ${timelineGrouping === 'mileage' ? 'active' : ''}" onclick="setTimelineGrouping('mileage')">누적 20컷</button>
       </div>
     </div>
   `;
 
-  // 4 KPI Summary Cards
   const kpiGridHtml = `
-    <div class="timeline-kpis-grid" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:14px;margin-bottom:20px;">
-      <!-- KPI 1: Total Sessions & Photos -->
-      <div class="timeline-kpi-card" style="background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 2px 6px rgba(0,0,0,0.02);">
-        <div style="font-size:0.76rem;font-weight:700;color:var(--muted);margin-bottom:4px;">총 집계 구간 / 분석 사진</div>
-        <div style="font-size:1.45rem;font-weight:900;color:var(--navy);">${kpis.totalSessions}구간 <span style="font-size:0.92rem;font-weight:700;color:var(--muted);">(${kpis.totalPhotos}장)</span></div>
-        <div style="font-size:0.74rem;color:var(--muted);margin-top:4px;">시작: ${points[0].label} ~ 최근: ${points[points.length - 1].label}</div>
+    <div class="ed-kpi-strip">
+      <div class="ed-kpi-cell">
+        <div class="ed-kpi-label">집계 구간 / 분석 사진</div>
+        <div class="ed-kpi-value">${kpis.totalSessions}<small>구간 · ${kpis.totalPhotos}장</small></div>
+        <div class="ed-kpi-sub">${safeEscapeHtml(points[0].label)} — ${safeEscapeHtml(points[points.length - 1].label)}</div>
       </div>
 
-      <!-- KPI 2: Top-25% A-Cut Growth Delta -->
-      <div class="timeline-kpi-card" style="background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 2px 6px rgba(0,0,0,0.02);">
-        <div style="font-size:0.76rem;font-weight:700;color:#0d9488;margin-bottom:4px;">🎯 실질 A컷 성장폭 (상위 25%)</div>
-        <div style="font-size:1.45rem;font-weight:900;color:var(--navy);">${top25GrowthBadge}</div>
-        <div style="font-size:0.74rem;color:var(--muted);margin-top:4px;">
-          초기 A컷 ★${kpis.firstTop25}점 → 최근 A컷 ★${kpis.latestTop25}점 (스냅 노이즈 제거)
-        </div>
+      <div class="ed-kpi-cell">
+        <div class="ed-kpi-label">상위 25% 성장폭</div>
+        <div class="ed-kpi-value ${top25DeltaClass}">${top25DeltaText}</div>
+        <div class="ed-kpi-sub">${kpis.firstTop25.toFixed(1)} → ${kpis.latestTop25.toFixed(1)}</div>
       </div>
 
-      <!-- KPI 3: AI vs User Comparison -->
-      <div class="timeline-kpi-card" style="background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 2px 6px rgba(0,0,0,0.02);">
-        <div style="font-size:0.76rem;font-weight:700;color:#e11d48;margin-bottom:4px;">⚖️ AI 평가 vs 내 직접 평가</div>
-        <div style="font-size:1.35rem;font-weight:900;color:var(--navy);">
-          AI ★${kpis.overallAiAvg}점 <span style="font-size:0.9rem;font-weight:600;color:var(--muted);">vs</span> 내 점수 ★${kpis.overallUserAvg !== null ? kpis.overallUserAvg : '-'}점
-        </div>
-        <div style="font-size:0.74rem;color:var(--muted);margin-top:4px;">
-          ${kpis.overallUserAvg !== null
-            ? `평균 편차: ${Math.abs(kpis.overallAiAvg - kpis.overallUserAvg).toFixed(1)}점 (${kpis.totalUserCount}장 직접 평가 완료)`
-            : '사진에 직접 점수를 매겨 AI 평가와 비교해 보세요!'}
-        </div>
+      <div class="ed-kpi-cell">
+        <div class="ed-kpi-label">AI 평균 · 내 평균</div>
+        <div class="ed-kpi-value">${kpis.overallAiAvg.toFixed(1)}<small> · ${kpis.overallUserAvg !== null ? kpis.overallUserAvg.toFixed(1) : '—'}</small></div>
+        <div class="ed-kpi-sub">${kpis.overallUserAvg !== null ? `편차 ${Math.abs(kpis.overallAiAvg - kpis.overallUserAvg).toFixed(1)} (${kpis.totalUserCount}장 평가)` : '직접 평가 데이터 없음'}</div>
       </div>
 
-      <!-- KPI 4: Top Growing Skill -->
-      <div class="timeline-kpi-card" style="background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 2px 6px rgba(0,0,0,0.02);">
-        <div style="font-size:0.76rem;font-weight:700;color:var(--muted);margin-bottom:4px;">가장 많이 성장한 부문</div>
-        <div style="font-size:1.35rem;font-weight:900;color:#10b981;">
-          ${kpis.topGrowthSkill ? `${kpis.topGrowthSkill.name} (${kpis.topGrowthSkill.delta >= 0 ? `+${kpis.topGrowthSkill.delta}` : kpis.topGrowthSkill.delta}점)` : '-'}
-        </div>
-        <div style="font-size:0.74rem;color:var(--muted);margin-top:4px;">
-          구도·조명·색감·기술 4대 평가 요소 비교
-        </div>
+      <div class="ed-kpi-cell">
+        <div class="ed-kpi-label">최대 성장 영역</div>
+        <div class="ed-kpi-value">${kpis.topGrowthSkill ? `${kpis.topGrowthSkill.name} <small>${kpis.topGrowthSkill.delta >= 0 ? '+' : ''}${kpis.topGrowthSkill.delta.toFixed(1)}</small>` : '—'}</div>
+        <div class="ed-kpi-sub">구도·조명·색감·기술 비교</div>
       </div>
     </div>
   `;
 
-  // Chart Container with Controls
   const chartCardHtml = `
-    <div style="background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:24px;box-shadow:0 2px 8px rgba(0,0,0,0.03);">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
-        <div style="font-size:0.92rem;font-weight:800;color:var(--navy);display:flex;align-items:center;gap:6px;">
-          <span>📊</span> 점수 발전 추이 곡선
-          <span style="font-size:0.74rem;font-weight:600;color:var(--muted);">(차트 점 또는 툴팁을 클릭하면 해당 구간 갤러리로 즉시 이동합니다)</span>
+    <section class="ed-chart-panel">
+      <div class="ed-chart-head">
+        <div>
+          <span class="ed-panel-title">점수 추이</span>
+          <span class="ed-panel-hint">지점을 클릭하면 해당 구간 갤러리로 이동</span>
         </div>
-        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-          <span style="font-size:0.74rem;font-weight:700;color:var(--muted);margin-right:2px;">표시 지표:</span>
+        <div class="ed-legend-row">
           ${metricButtonsHtml}
         </div>
       </div>
 
-      <!-- Interactive SVG Chart Area with Tooltip -->
       <div id="timeline-chart-wrap" class="timeline-chart-wrap" style="position:relative;width:100%;overflow-x:auto;">
         ${renderTimelineSvg(points)}
-        <div id="timeline-tooltip" class="timeline-tooltip" style="display:none;position:absolute;z-index:90;width:280px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;box-shadow:0 10px 25px rgba(0,0,0,0.18);pointer-events:auto;"
+        <div id="timeline-tooltip" class="timeline-tooltip ed-timeline-tooltip" style="display:none;position:absolute;z-index:90;"
           onmouseenter="cancelHideTimelineTooltip()"
           onmouseleave="hideTimelineTooltip()"></div>
       </div>
-    </div>
+    </section>
   `;
 
-  // Session History Log Table (Reverse chronological order)
   const sortedDesc = [...points].reverse();
   const sessionsTableHtml = `
-    <div style="background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:0 2px 8px rgba(0,0,0,0.03);">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-        <div style="font-size:0.95rem;font-weight:800;color:var(--navy);display:flex;align-items:center;gap:6px;">
-          <span>📋</span> 출사 구간별 히스토리 기록 (${sortedDesc.length}건)
-        </div>
-        <span style="font-size:0.75rem;color:var(--muted);">최신 순 정렬</span>
+    <section class="ed-table-panel">
+      <div class="ed-chart-head">
+        <span class="ed-panel-title">구간별 기록 <small style="color:var(--subtle);font-weight:400;margin-left:4px;">${sortedDesc.length}</small></span>
+        <span class="ed-panel-hint">최신 순</span>
       </div>
 
       <div style="overflow-x:auto;">
-        <table style="width:100%;border-collapse:collapse;font-size:0.8rem;text-align:left;">
+        <table class="ed-data-table">
           <thead>
-            <tr style="border-bottom:2px solid var(--line);color:var(--muted);font-weight:700;">
-              <th style="padding:10px 8px;">구간 / 출사일</th>
-              <th style="padding:10px 8px;">사진 수</th>
-              <th style="padding:10px 8px;">AI 종합 평균</th>
-              <th style="padding:10px 8px;">🎯 상위 25% (A컷)</th>
-              <th style="padding:10px 8px;">👤 내 점수</th>
-              <th style="padding:10px 8px;">👑 최고점 A컷</th>
-              <th style="padding:10px 8px;">4대 요소</th>
-              <th style="padding:10px 8px;text-align:right;">갤러리 바로가기</th>
+            <tr>
+              <th>구간</th>
+              <th style="text-align:right;">장수</th>
+              <th style="text-align:right;">AI 평균</th>
+              <th style="text-align:right;">상위 25%</th>
+              <th style="text-align:right;">내 점수</th>
+              <th>최고점 컷</th>
+              <th style="text-align:right;">구도 · 조명 · 색감 · 기술</th>
+              <th></th>
             </tr>
           </thead>
           <tbody>
             ${sortedDesc.map(p => `
-              <tr style="border-bottom:1px solid var(--line);transition:background 0.15s ease;" onmouseenter="this.style.background='var(--card-sub, #f8fafc)'" onmouseleave="this.style.background='transparent'">
-                <td style="padding:10px 8px;font-weight:800;color:var(--navy);">
-                  📅 ${p.fullDate}
-                  <span style="display:block;font-size:0.72rem;font-weight:600;color:var(--muted);">${p.label}</span>
+              <tr>
+                <td>
+                  <div class="ed-tbl-primary">${safeEscapeHtml(p.fullDate)}</div>
+                  <div class="ed-tbl-secondary">${safeEscapeHtml(p.label)}</div>
                 </td>
-                <td style="padding:10px 8px;">
-                  <span style="background:rgba(79,70,229,0.08);color:#4f46e5;font-weight:800;padding:2px 8px;border-radius:999px;font-size:0.74rem;">
-                    ${p.count}장
-                  </span>
-                </td>
-                <td style="padding:10px 8px;font-weight:800;font-size:0.86rem;color:#4f46e5;">
-                  ★ ${p.avgFinal}점
-                </td>
-                <td style="padding:10px 8px;font-weight:800;font-size:0.86rem;color:#0d9488;">
-                  ★ ${p.top25Avg}점
-                </td>
-                <td style="padding:10px 8px;font-weight:800;font-size:0.86rem;color:#e11d48;">
-                  ${p.userAvg !== null ? `★ ${p.userAvg}점` : '<span style="color:var(--muted);font-weight:400;">-</span>'}
-                </td>
-                <td style="padding:10px 8px;">
-                  <div style="display:flex;align-items:center;gap:8px;">
-                    ${p.bestItem ? `
-                      <img src="/api/image/${p.bestItem.id}" alt="${safeEscapeHtml(p.bestItem.filename || '')}" style="width:34px;height:34px;object-fit:cover;border-radius:6px;border:1px solid var(--line);" onerror="this.style.display='none'">
-                    ` : ''}
-                    <div>
-                      <span style="font-weight:800;color:#f59e0b;">★ ${p.bestFinal}점</span>
-                      <span style="display:block;font-size:0.72rem;color:var(--muted);max-width:130px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                        ${safeEscapeHtml(p.bestItem ? p.bestItem.filename : '')}
-                      </span>
+                <td class="ed-num">${p.count}</td>
+                <td class="ed-num is-strong">${p.avgFinal.toFixed(1)}</td>
+                <td class="ed-num">${p.top25Avg.toFixed(1)}</td>
+                <td class="ed-num">${p.userAvg !== null ? p.userAvg.toFixed(1) : '—'}</td>
+                <td>
+                  <div class="ed-tbl-best">
+                    ${p.bestItem ? `<img src="/api/image/${p.bestItem.id}" alt="${safeEscapeHtml(p.bestItem.filename || '')}" onerror="this.style.display='none'">` : ''}
+                    <div style="min-width:0;">
+                      <span class="ed-tbl-primary">${p.bestFinal.toFixed(1)}</span>
+                      <span class="ed-tbl-secondary ed-ellipsis">${safeEscapeHtml(p.bestItem ? p.bestItem.filename : '')}</span>
                     </div>
                   </div>
                 </td>
-                <td style="padding:10px 8px;font-size:0.73rem;color:var(--muted);">
-                  <span style="color:#10b981;font-weight:700;">구도 ${p.avgComp}</span> · 
-                  <span style="color:#f97316;font-weight:700;">조명 ${p.avgLight}</span><br>
-                  <span style="color:#ec4899;font-weight:700;">색감 ${p.avgColor}</span> · 
-                  <span style="color:#8b5cf6;font-weight:700;">기술 ${p.avgTech}</span>
-                </td>
-                <td style="padding:10px 8px;text-align:right;">
-                  <button type="button" class="filter-btn slim-btn" style="padding:4px 10px;font-size:0.74rem;color:#4f46e5;border-color:#c7d2fe;background:rgba(79,70,229,0.06);font-weight:700;"
-                    onclick="jumpToTimelineDate('${p.key}', '${timelineGrouping}')">
-                    사진 보기 ➔
-                  </button>
+                <td class="ed-num ed-tbl-subs">${p.avgComp} · ${p.avgLight} · ${p.avgColor} · ${p.avgTech}</td>
+                <td style="text-align:right;">
+                  <button type="button" class="ed-row-link" onclick="jumpToTimelineDate('${p.key}', '${timelineGrouping}')">보기 →</button>
                 </td>
               </tr>
             `).join('')}
           </tbody>
         </table>
       </div>
-    </div>
+    </section>
   `;
 
   container.innerHTML = toolbarHtml + kpiGridHtml + chartCardHtml + sessionsTableHtml;

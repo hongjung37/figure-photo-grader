@@ -176,8 +176,8 @@ if (mockElements['timeline-view'].style.display !== 'block') {
 }
 
 switchFn('gallery');
-if (mockElements['gallery-grid'].style.display !== 'grid') {
-  throw new Error('gallery-grid did not display grid');
+if (!['', 'flex', 'grid'].includes(mockElements['gallery-grid'].style.display)) {
+  throw new Error('gallery-grid did not restore visible display');
 }
 
 // Verify tournament odd-bracket pairing does not lose bye candidate

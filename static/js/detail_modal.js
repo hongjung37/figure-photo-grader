@@ -319,6 +319,8 @@ function openDetailModal(id) {
       <div style="display:flex;gap:8px;margin-top:14px;margin-bottom:12px;flex-wrap:wrap;justify-content:space-between;align-items:center;">
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button class="filter-btn reanalyze-btn" onclick="toggleReanalyzePanel(${item.id})">🔄 재평가</button>
+          <button class="filter-btn" onclick="closeDetailModal(); openCompareWithPair(${item.id}, null)" title="이 사진을 기준컷(A)으로 두고 1:1 비교">비교 A</button>
+          <button class="filter-btn" onclick="closeDetailModal(); openCompareWithPair(null, ${item.id})" title="이 사진을 비교컷(B)으로 두고 1:1 비교">비교 B</button>
           <button class="filter-btn" style="background:#312e81;color:white;border-color:#312e81;padding:5px 12px;font-size:0.8rem;" onclick="document.getElementById('lr-advice-box-section').scrollIntoView({behavior:'smooth'})">🛠️ 라이트룸 보정값 바로가기</button>
           <button class="filter-btn" style="background:#0284c7;color:white;border-color:#0284c7;padding:5px 12px;font-size:0.8rem;" onclick="document.getElementById('sns-advice-box-section').scrollIntoView({behavior:'smooth'})">📱 SNS 크롭 & 캡션 바로가기</button>
         </div>

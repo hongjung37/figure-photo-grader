@@ -15,8 +15,7 @@ function escapeHtml(str) {
 function initTheme() {
   try {
     const saved = localStorage.getItem('theme');
-    const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const isDark = saved === 'dark' || (!saved && prefersDark);
+    const isDark = saved === 'dark';
     if (isDark) {
       document.body.classList.add('darkroom');
       document.documentElement.classList.add('darkroom');
@@ -41,15 +40,70 @@ function toggleTheme() {
 function updateThemeButton(isDark) {
   const btn = document.getElementById('theme-toggle-btn');
   if (!btn) return;
-  if (isDark) {
-    btn.innerHTML = '☀️ 라이트룸';
-    btn.style.background = '#475569';
-    btn.title = '라이트 모드로 전환';
-  } else {
-    btn.innerHTML = '🌙 다크룸';
-    btn.style.background = '#334155';
-    btn.title = '다크룸 모드로 전환';
-  }
+  btn.textContent = isDark ? '○' : '◐';
+  btn.style.background = '';
+  btn.title = isDark ? '라이트 에디토리얼 모드로 전환' : '다크룸 모드로 전환';
+}
+
+// --- Editorial Chrome Helpers (Tools Menu, Scroll Shadow, Back-to-Top) ---
+function toggleToolsMenu(ev) {
+  if (ev) ev.stopPropagation();
+  const panel = document.getElementById('ed-tools-menu-panel');
+  if (panel) panel.classList.toggle('open');
+}
+
+function closeToolsMenu() {
+  const panel = document.getElementById('ed-tools-menu-panel');
+  if (panel) panel.classList.remove('open');
+}
+
+function initEditorialChrome() {
+  document.addEventListener('click', (e) => {
+    const wrap = document.getElementById('ed-tools-menu-wrap');
+    if (wrap && !wrap.contains(e.target)) {
+      closeToolsMenu();
+    }
+  });
+
+  const onScroll = () => {
+    const y = window.scrollY || window.pageYOffset || 0;
+    const header = document.getElementById('ed-header');
+    if (header) header.classList.toggle('ed-scrolled', y > 8);
+    const backTop = document.getElementById('ed-back-top');
+    if (backTop) backTop.classList.toggle('visible', y > 480);
+  };
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
+  try {
+    const savedLayout = localStorage.getItem('galleryLayout');
+    if (savedLayout === 'cards' || savedLayout === 'mosaic') {
+      galleryLayout = savedLayout;
+    }
+  } catch (e) {}
+  applyGalleryLayoutUI();
+}
+
+function setGalleryLayout(mode) {
+  galleryLayout = (mode === 'cards') ? 'cards' : 'mosaic';
+  try {
+    localStorage.setItem('galleryLayout', galleryLayout);
+  } catch (e) {}
+  applyGalleryLayoutUI();
+  renderGallery(false);
+}
+
+function applyGalleryLayoutUI() {
+  const grid = document.getElementById('gallery-grid');
+  const main = document.getElementById('main-container');
+  const btnMosaic = document.getElementById('btn-layout-mosaic');
+  const btnCards = document.getElementById('btn-layout-cards');
+  const isMosaic = galleryLayout === 'mosaic';
+
+  if (grid && grid.classList) grid.classList.toggle('ed-mosaic-grid', isMosaic);
+  if (main && main.classList) main.classList.toggle('ed-mosaic-mode', isMosaic);
+  if (btnMosaic && btnMosaic.classList) btnMosaic.classList.toggle('active', isMosaic);
+  if (btnCards && btnCards.classList) btnCards.classList.toggle('active', !isMosaic);
 }
 
 // --- Core State ---
@@ -75,7 +129,8 @@ let expandedBurstGroups = new Set();
 let selectedScoreBin = null; // 0.5-point or 0.1-point bin key (e.g., '8.0' or 'p_7.8')
 let scoreDistMetric = 'ai'; // 'ai' | 'user' | 'overlay'
 let scoreDistStep = '0.5'; // '0.5' | '0.1'
-let scoreDistCollapsed = false;
+let scoreDistCollapsed = true;
+let galleryLayout = 'mosaic'; // 'mosaic' | 'cards'
 
 window.allCollections = allCollections;
 window.currentCollectionFilter = currentCollectionFilter;
@@ -400,7 +455,7 @@ function renderCollectionChips() {
               onclick="setCollectionFilter('${cid}')"
               style="padding:3px 10px;font-size:0.75rem;border-radius:999px;${active ? 'background:#4f46e5;color:#fff;border-color:#4f46e5;font-weight:800;' : ''}"
               title="컬렉션 '${escapeHtml(c.name)}' (${cnt}장 · 평균 ${avg}점) — 클릭 시 이 컬렉션 내부 사진과 통계만 표시">
-        📁 ${escapeHtml(c.name)} <span style="opacity:0.86;">(${cnt}장${cnt > 0 ? ` · ★${avg}` : ''})</span>
+        ${escapeHtml(c.name)} <span style="opacity:0.72;">${cnt}</span>
       </button>
     `;
   });
@@ -486,12 +541,16 @@ function updateBatchSelectBarUI() {
   if (bar) bar.style.display = isBatchSelectMode ? 'flex' : 'none';
   if (toggleBtn) {
     toggleBtn.classList.toggle('active', isBatchSelectMode);
-    toggleBtn.textContent = isBatchSelectMode ? `☑️ 선택 모드 중 (${selectedBatchIds.size}장)` : '☑️ 사진 선택·컬렉션 정리';
+    toggleBtn.textContent = isBatchSelectMode ? `선택 중 (${selectedBatchIds.size}장)` : '선택·정리';
   }
   if (countEl) countEl.textContent = String(selectedBatchIds.size);
 
   const reanalyzeBtn = document.getElementById('btn-batch-reanalyze');
   const reanalyzeLabel = document.getElementById('btn-batch-reanalyze-label');
+  const compareBtn = document.getElementById('btn-batch-compare');
+  if (compareBtn) {
+    compareBtn.style.display = selectedBatchIds.size === 2 ? 'inline-flex' : 'none';
+  }
   if (reanalyzeBtn) {
     const hasSelection = selectedBatchIds.size > 0;
     reanalyzeBtn.disabled = !hasSelection;
@@ -504,6 +563,19 @@ function updateBatchSelectBarUI() {
       : '선택한 사진 일괄 재평가';
   }
 }
+
+function compareSelectedPair() {
+  const ids = Array.from(selectedBatchIds || []);
+  if (ids.length !== 2) {
+    alert('비교할 사진 2장을 선택해 주세요.');
+    return;
+  }
+  toggleBatchSelectMode(false);
+  if (typeof openCompareWithPair === 'function') {
+    openCompareWithPair(ids[0], ids[1]);
+  }
+}
+window.compareSelectedPair = compareSelectedPair;
 
 function toggleBatchSelectMode(forceState) {
   isBatchSelectMode = (typeof forceState === 'boolean') ? forceState : !isBatchSelectMode;
@@ -974,28 +1046,28 @@ function renderScoreDistPanel() {
   panel.innerHTML = `
     <div class="score-dist-header">
       <div class="score-dist-title-group">
-        <span style="font-size:0.95rem;font-weight:800;color:var(--navy);display:flex;align-items:center;gap:6px;">
-          📊 ${isStep01 ? '0.1점 정밀' : '0.5점 단위'} 점수 분포표
+        <span style="font-size:0.86rem;font-weight:700;color:var(--ink);">
+          ${isStep01 ? '0.1점 정밀' : '0.5점 단위'} 점수 분포
         </span>
-        <div style="display:inline-flex;background:var(--filter-btn-bg);border:1px solid var(--line);border-radius:8px;padding:2px;gap:2px;">
-          <button type="button" class="toggle-logic-btn ${!isStep01 ? 'active' : ''}" onclick="setScoreDistStep('0.5')">0.5점 단위</button>
-          <button type="button" class="toggle-logic-btn ${isStep01 ? 'active' : ''}" onclick="setScoreDistStep('0.1')">0.1점 단위 (정밀)</button>
+        <div class="ed-seg-group">
+          <button type="button" class="toggle-logic-btn ${!isStep01 ? 'active' : ''}" onclick="setScoreDistStep('0.5')">0.5점</button>
+          <button type="button" class="toggle-logic-btn ${isStep01 ? 'active' : ''}" onclick="setScoreDistStep('0.1')">0.1점</button>
         </div>
-        <span style="font-size:0.74rem;color:var(--muted);">막대를 클릭하면 해당 점수대 사진만 즉시 필터링됩니다</span>
+        <span style="font-size:0.72rem;color:var(--subtle);">막대 클릭 시 구간 필터</span>
       </div>
 
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
         <div class="score-dist-kpis">
-          <span class="score-dist-kpi-pill">표본 <strong>${activeDist.total}장</strong></span>
-          <span class="score-dist-kpi-pill">평균 <strong>${activeDist.mean.toFixed(2)}점</strong></span>
-          <span class="score-dist-kpi-pill">중앙값 <strong>${activeDist.median.toFixed(1)}점</strong></span>
-          <span class="score-dist-kpi-pill">상위 10% 컷 <strong>${activeDist.top10Cutoff.toFixed(1)}점+</strong></span>
+          <span class="score-dist-kpi-pill">표본 <strong>${activeDist.total}</strong></span>
+          <span class="score-dist-kpi-pill">평균 <strong>${activeDist.mean.toFixed(2)}</strong></span>
+          <span class="score-dist-kpi-pill">중앙 <strong>${activeDist.median.toFixed(1)}</strong></span>
+          <span class="score-dist-kpi-pill">상위 10% <strong>${activeDist.top10Cutoff.toFixed(1)}+</strong></span>
         </div>
 
-        <div style="display:inline-flex;background:var(--filter-btn-bg);border:1px solid var(--line);border-radius:9px;padding:2px;gap:2px;">
-          <button type="button" class="toggle-logic-btn ${scoreDistMetric === 'ai' ? 'active' : ''}" onclick="setScoreDistMetric('ai')">🤖 AI 점수</button>
-          <button type="button" class="toggle-logic-btn ${scoreDistMetric === 'user' ? 'active' : ''}" onclick="setScoreDistMetric('user')">👤 내 점수 (${userDist.total})</button>
-          <button type="button" class="toggle-logic-btn ${scoreDistMetric === 'overlay' ? 'active' : ''}" onclick="setScoreDistMetric('overlay')">⚖️ AI vs 내 점수 겹쳐보기</button>
+        <div class="ed-seg-group">
+          <button type="button" class="toggle-logic-btn ${scoreDistMetric === 'ai' ? 'active' : ''}" onclick="setScoreDistMetric('ai')">AI</button>
+          <button type="button" class="toggle-logic-btn ${scoreDistMetric === 'user' ? 'active' : ''}" onclick="setScoreDistMetric('user')">내 점수 (${userDist.total})</button>
+          <button type="button" class="toggle-logic-btn ${scoreDistMetric === 'overlay' ? 'active' : ''}" onclick="setScoreDistMetric('overlay')">비교</button>
         </div>
       </div>
     </div>
@@ -1006,8 +1078,8 @@ function renderScoreDistPanel() {
           const aiBin = aiDist.bins[idx];
           const uBin = userDist.bins[idx];
           const primaryBin = scoreDistMetric === 'user' ? uBin : aiBin;
-          const hPct = primaryBin.count > 0 ? Math.max(8, Math.round((primaryBin.count / maxBar) * 100)) : 4;
-          const uPct = uBin.count > 0 ? Math.max(8, Math.round((uBin.count / maxBar) * 100)) : 4;
+          const hPct = primaryBin.count > 0 ? Math.max(8, Math.round((primaryBin.count / maxBar) * 100)) : 3;
+          const uPct = uBin.count > 0 ? Math.max(8, Math.round((uBin.count / maxBar) * 100)) : 3;
           const isSelected = selectedScoreBin === bin.key;
           const isEmpty = scoreDistMetric === 'overlay' ? (aiBin.count === 0 && uBin.count === 0) : (primaryBin.count === 0);
 
@@ -1017,17 +1089,17 @@ function renderScoreDistPanel() {
                  title="${bin.label}점 (${bin.sub}) — AI: ${aiBin.count}장 (${aiBin.pct}%) / 내 점수: ${uBin.count}장 (${uBin.pct}%) | 클릭하여 필터링">
               <div class="score-dist-count">
                 ${scoreDistMetric === 'overlay'
-                  ? `<span style="color:${bin.color};">${aiBin.count}</span><span style="color:var(--muted);font-weight:500;">/</span><span style="color:#4f46e5;">${uBin.count}</span>`
+                  ? `<span class="ed-count-ai">${aiBin.count}</span><span style="color:var(--subtle);font-weight:400;">/</span><span class="ed-count-user">${uBin.count}</span>`
                   : (isStep01
                       ? `<span>${primaryBin.count > 0 ? primaryBin.count : '0'}</span><span class="score-dist-pct">${primaryBin.count > 0 ? primaryBin.pct + '%' : ''}</span>`
-                      : `${primaryBin.count}장 <span class="score-dist-pct">${primaryBin.pct}%</span>`
+                      : `${primaryBin.count}<span class="score-dist-pct">${primaryBin.pct}%</span>`
                     )
                 }
               </div>
               <div class="score-dist-bar-wrap">
-                <div class="score-dist-bar" style="height:${hPct}%;background:${bin.color};opacity:${primaryBin.count > 0 ? 1 : 0.22};"></div>
+                <div class="score-dist-bar ed-bar-ai" style="height:${hPct}%;opacity:${primaryBin.count > 0 ? 0.88 : 0.14};"></div>
                 ${scoreDistMetric === 'overlay' ? `
-                  <div class="score-dist-bar user-overlay-bar" style="height:${uPct}%;opacity:${uBin.count > 0 ? 0.95 : 0.18};"></div>
+                  <div class="score-dist-bar user-overlay-bar ed-bar-user" style="height:${uPct}%;opacity:${uBin.count > 0 ? 0.9 : 0.14};"></div>
                 ` : ''}
               </div>
               <div class="score-dist-label">${bin.label}</div>
@@ -1475,66 +1547,131 @@ function isFastAnalysisItem(item) {
   return !(hasNotes || hasLists);
 }
 
+function renderMosaicTile(item) {
+  const w = Number(item.width) || 4;
+  const h = Number(item.height) || 3;
+  const rawAr = (w > 0 && h > 0) ? (w / h) : 1.333;
+  // Clamp extreme panoramas/strips slightly so rows stay balanced
+  const ar = Math.min(2.4, Math.max(0.55, rawAr)).toFixed(4);
+  const focalMm = getItemFocalMm(item);
+  const isBatchChecked = isBatchSelectMode && selectedBatchIds.has(Number(item.id));
+  const hasUserScore = item.user_score !== null && item.user_score !== undefined;
+  const showStackExpand = currentBurstFilter === 'stack' && item.is_burst && item.is_best_pick;
+
+  const metaParts = [];
+  if (item.figure_category) metaParts.push(escapeHtml(item.figure_category));
+  if (focalMm !== null) metaParts.push(`${Math.round(focalMm)}mm`);
+  if (hasUserScore) metaParts.push(`내 점수 ${item.user_score.toFixed(1)}`);
+  if (item.is_burst && item.is_best_pick) metaParts.push(`Best (${item.burst_total})`);
+  else if (item.is_burst) metaParts.push('B컷');
+  if (item.review_status === '토너먼트 1위') metaParts.push('토너먼트 1위');
+
+  let restingDot = '';
+  if (item.is_excluded) restingDot = '<span class="ed-tile-dot">제외</span>';
+  else if (currentBurstFilter === 'stack' && item.is_burst && item.is_best_pick) {
+    restingDot = `<span class="ed-tile-dot">${item.burst_total}장 묶음</span>`;
+  }
+
+  return `
+    <article class="ed-tile ${item.is_excluded ? 'card-excluded' : ''} ${isBatchChecked ? 'ed-tile-selected' : ''}" style="--ar:${ar};" onclick="onGalleryCardClick(${item.id}, event)">
+      <img class="ed-tile-img" src="/api/image/${item.id}" alt="${escapeHtml(item.filename)}" loading="lazy">
+      ${restingDot}
+      ${isBatchSelectMode ? `
+        <div class="ed-tile-check">
+          <span class="ed-tile-check-pill ${isBatchChecked ? 'checked' : ''}">${isBatchChecked ? '선택됨' : '선택'}</span>
+          <button type="button" class="ed-tile-action-btn" title="상세 보기" onclick="event.stopPropagation(); openDetailModal(${item.id})">↗</button>
+        </div>
+      ` : ''}
+      <div class="ed-tile-actions">
+        <button type="button" class="ed-tile-action-btn" title="${item.is_excluded ? '통계에 다시 포함' : '통계에서 제외'}" onclick="event.stopPropagation(); toggleExcludeRecord(${item.id})">${item.is_excluded ? '↩' : '⊘'}</button>
+        <button type="button" class="ed-tile-action-btn danger" title="이 분석 기록 삭제" onclick="event.stopPropagation(); deleteAnalysisRecord(${item.id})">×</button>
+      </div>
+      <div class="ed-tile-overlay">
+        <div class="ed-tile-score">${item.final_score.toFixed(1)}<small>/ 10</small></div>
+        <div class="ed-tile-title">${escapeHtml(item.filename)}</div>
+        ${metaParts.length ? `<div class="ed-tile-meta">${metaParts.join(' · ')}</div>` : ''}
+        ${showStackExpand ? `
+          <button type="button" class="ed-tile-stack-btn" onclick="toggleExpandBurstGroup('${escapeHtml(item.burst_group_id)}', event)">
+            ${expandedBurstGroups.has(item.burst_group_id) ? 'B컷 접기 ▲' : `B컷 ${item.burst_total - 1}장 펼치기 ▼`}
+          </button>
+        ` : ''}
+      </div>
+    </article>
+  `;
+}
+
+function formatShortGrade(grade, score) {
+  const s = Number(score) || 0;
+  if (s >= 9.0) return '프로급';
+  if (s >= 8.0) return '매우 우수';
+  if (s >= 7.0) return '우수';
+  if (s >= 5.0) return '보통';
+  if (grade) return String(grade).slice(0, 8);
+  return '미흡';
+}
+
 function renderGalleryCard(item) {
   const modelBadgeText = (window.ModelSettings && item.model)
-    ? window.ModelSettings.formatBadge(item.model)
+    ? window.ModelSettings.formatBadge(item.model).replace(/[^\w가-힣.\-+ ]/g, '').trim()
     : (item.model || '');
   const focalMm = getItemFocalMm(item);
   const isFast = isFastAnalysisItem(item);
   const tagPillsHtml = typeof renderTagPills === 'function' ? renderTagPills(item.aesthetic_tags) : '';
   const isBatchChecked = isBatchSelectMode && selectedBatchIds.has(Number(item.id));
   const itemColIds = Array.isArray(item.collection_ids) ? item.collection_ids.map(Number) : [];
-  const itemColBadgesHtml = itemColIds.map(cid => {
-    const col = (allCollections || []).find(c => Number(c.id) === cid);
-    if (!col) return '';
-    return `<span style="display:inline-block;margin-top:4px;margin-left:4px;font-size:0.72rem;font-weight:800;color:#0f766e;background:#f0fdfa;border:1px solid #99f6e4;padding:1px 7px;border-radius:6px;" title="소속 컬렉션: ${escapeHtml(col.name)}">📁 ${escapeHtml(col.name)}</span>`;
-  }).join('');
+  const colNames = itemColIds
+    .map(cid => (allCollections || []).find(c => Number(c.id) === cid))
+    .filter(Boolean)
+    .map(c => c.name);
+
+  const metaParts = [];
+  if (item.figure_category) metaParts.push(escapeHtml(item.figure_category));
+  if (focalMm !== null) metaParts.push(`${Math.round(focalMm)}mm`);
+  if (modelBadgeText) metaParts.push(escapeHtml(modelBadgeText));
+  if (colNames.length) metaParts.push(escapeHtml(colNames.join(', ')));
+
+  const statusTags = [];
+  if (item.is_excluded) statusTags.push('<span class="ed-card-flag">통계 제외</span>');
+  if (isFast) statusTags.push('<span class="ed-card-flag">⚡ 경량</span>');
+  if (item.is_burst) {
+    statusTags.push(item.is_best_pick
+      ? `<span class="ed-card-flag is-pos">Best (${item.burst_total})</span>`
+      : `<span class="ed-card-flag is-neg">B컷</span>`);
+  }
+  if (item.review_status === '토너먼트 1위') statusTags.push('<span class="ed-card-flag is-pos">토너먼트 1위</span>');
+  if (item.sns_advice) statusTags.push('<span class="ed-card-flag">SNS크롭</span>');
+  if (item.cross_check_opinion) {
+    const ccProv = /gemini/i.test(item.cross_check_opinion.model || '') ? 'Gemini' : 'OpenAI';
+    statusTags.push(`<span class="ed-card-flag">${ccProv} ${Number(item.cross_check_opinion.score).toFixed(1)}</span>`);
+  }
+
   return `
-    <article class="card ${item.is_excluded ? 'card-excluded' : ''}" style="${isBatchChecked ? 'box-shadow:0 0 0 3px #0d9488;border-color:#0d9488;' : ''}" onclick="onGalleryCardClick(${item.id}, event)">
+    <article class="card ${item.is_excluded ? 'card-excluded' : ''}" style="${isBatchChecked ? 'outline:2px solid var(--ink);outline-offset:-2px;' : ''}" onclick="onGalleryCardClick(${item.id}, event)">
       ${isBatchSelectMode ? `
-        <div style="position:absolute;top:10px;left:10px;z-index:6;display:flex;align-items:center;gap:6px;">
-          <span style="background:${isBatchChecked ? '#0d9488' : 'rgba(15,23,42,0.75)'};color:white;padding:4px 9px;border-radius:8px;font-size:0.75rem;font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,0.25);">
-            ${isBatchChecked ? '☑️ 선택됨' : '⬜ 선택'}
-          </span>
-          <button type="button" class="filter-btn" style="padding:3px 7px;font-size:0.7rem;background:rgba(255,255,255,0.92);color:#0f172a;border:1px solid #cbd5e1;" onclick="event.stopPropagation(); openDetailModal(${item.id})">🔍 상세</button>
+        <div class="ed-tile-check">
+          <span class="ed-tile-check-pill ${isBatchChecked ? 'checked' : ''}">${isBatchChecked ? '선택됨' : '선택'}</span>
+          <button type="button" class="ed-tile-action-btn" title="상세 보기" onclick="event.stopPropagation(); openDetailModal(${item.id})">↗</button>
         </div>
       ` : ''}
-      <button class="card-exclude-btn" title="${item.is_excluded ? '통계에 다시 포함' : '프롬프트 테스트/통계에서 제외'}" onclick="event.stopPropagation(); toggleExcludeRecord(${item.id})">${item.is_excluded ? '↩️' : '🚫'}</button>
-      <button class="card-delete-btn" title="이 분석 기록 삭제" onclick="event.stopPropagation(); deleteAnalysisRecord(${item.id})">🗑️</button>
+      <button class="card-exclude-btn" title="${item.is_excluded ? '통계에 다시 포함' : '프롬프트 테스트/통계에서 제외'}" onclick="event.stopPropagation(); toggleExcludeRecord(${item.id})">${item.is_excluded ? '↩' : '⊘'}</button>
+      <button class="card-delete-btn" title="이 분석 기록 삭제" onclick="event.stopPropagation(); deleteAnalysisRecord(${item.id})">×</button>
       <img class="card-thumb" src="/api/image/${item.id}" alt="${escapeHtml(item.filename)}" loading="lazy">
       <div class="card-body">
         <div class="card-header">
-          <div>
+          <div style="min-width:0;flex:1;">
             <h3 class="card-title">${escapeHtml(item.filename)}</h3>
-            <div style="margin-top:4px;font-size:0.72rem;color:var(--muted);">📷 ${escapeHtml(formatCapturedAt(item.captured_at))}</div>
-            <span style="display:inline-block;margin-top:4px;font-size:0.75rem;font-weight:700;color:#4f46e5;background:#eef2ff;padding:2px 7px;border-radius:6px;">${escapeHtml(item.figure_category)}</span>
-            ${item.is_excluded ? '<span class="badge-excluded" title="프롬프트 테스트/통계 제외">🚫 통계 제외</span>' : ''}
-            <span style="display:inline-block;margin-top:4px;margin-left:4px;font-size:0.75rem;font-weight:700;color:#0d9488;background:#f0fdfa;padding:2px 7px;border-radius:6px;">🎯 ${escapeHtml(item.focus_status || '완벽 칼초점')}</span>
-            ${focalMm !== null ? `<span style="display:inline-block;margin-top:4px;margin-left:4px;font-size:0.74rem;font-weight:700;color:#0369a1;background:#e0f2fe;border:1px solid #bae6fd;padding:1px 7px;border-radius:6px;" title="촬영 화각(초점거리): ${focalMm}mm">🔭 ${Math.round(focalMm)}mm</span>` : ''}
-            ${modelBadgeText ? `<span style="display:inline-block;margin-top:4px;margin-left:4px;font-size:0.73rem;font-weight:700;color:#334155;background:rgba(148,163,184,0.16);border:1px solid rgba(148,163,184,0.35);padding:1px 7px;border-radius:6px;" title="평가 모델: ${escapeHtml(item.model)}">🤖 ${escapeHtml(modelBadgeText)}</span>` : ''}
-            ${isFast ? `<span style="display:inline-block;margin-top:4px;margin-left:4px;font-size:0.73rem;font-weight:800;color:#b45309;background:#fef3c7;border:1px solid #fde68a;padding:1px 7px;border-radius:6px;" title="대량 선별용 경량 분석 모드 (상세 비평·미학 태그 생략)">⚡ 경량</span>` : ''}
-            ${itemColBadgesHtml}
-            ${item.is_burst ? (item.is_best_pick ?
-              `<span class="badge-best-pick" style="display:inline-block;margin-top:4px;margin-left:4px;">👑 Best Pick (${item.burst_total}장 1위)</span>` :
-              `<span class="badge-b-cut" style="display:inline-block;margin-top:4px;margin-left:4px;" title="${escapeHtml(item.drop_reason)}">⚠️ B컷 (${escapeHtml(item.drop_reason)})</span>`
-            ) : ''}
-            ${item.review_status === '토너먼트 1위' ? '<span class="badge-best-pick" style="background:#fef3c7;color:#b45309;border:1px solid #fde68a;display:inline-block;margin-top:4px;margin-left:4px;">🏆 토너먼트 1위</span>' : ''}
-            ${item.sns_advice ? '<span style="display:inline-block;margin-top:4px;margin-left:4px;font-size:0.75rem;font-weight:700;color:#0284c7;background:#e0f2fe;padding:2px 7px;border-radius:6px;">📱 SNS크롭</span>' : ''}
-            ${item.user_score !== null && item.user_score !== undefined ? `
-              <span class="badge-user-score" style="display:inline-block;margin-top:4px;margin-left:4px;" title="사용자 직접 평점: ${item.user_score.toFixed(1)}점 (AI: ${item.final_score.toFixed(1)}점)">👤 내 점수 ${item.user_score.toFixed(1)}</span>
-            ` : ''}
-            ${item.cross_check_opinion ? `
-              <span class="cross-check-badge" title="${(/gemini/i.test(item.cross_check_opinion.model || '') ? 'Gemini' : 'OpenAI')}(${escapeHtml(item.cross_check_opinion.model || '')}) 보조 의견: ${Number(item.cross_check_opinion.score).toFixed(1)}점">🤝 ${/gemini/i.test(item.cross_check_opinion.model || '') ? 'Gemini' : 'OpenAI'} ${Number(item.cross_check_opinion.score).toFixed(1)}</span>
-            ` : ''}
+            <div class="ed-card-date">${escapeHtml(formatCapturedAt(item.captured_at))}</div>
           </div>
           <div class="score-badge">
             <span class="score-num">${item.final_score.toFixed(1)}</span>
-            <span class="score-grade">${escapeHtml(item.grade)}</span>
+            <span class="score-grade" title="${escapeHtml(item.grade)}">${escapeHtml(formatShortGrade(item.grade, item.final_score))}</span>
             ${item.user_score !== null && item.user_score !== undefined ? `
-              <span style="font-size:0.74rem;font-weight:800;color:#1d4ed8;margin-top:3px;">👤 ${item.user_score.toFixed(1)}점</span>
+              <span class="ed-card-user-score">내 점수 ${item.user_score.toFixed(1)}</span>
             ` : ''}
           </div>
         </div>
+        ${metaParts.length ? `<div class="ed-card-meta">${metaParts.join(' · ')}</div>` : ''}
+        ${statusTags.length ? `<div class="ed-card-flags">${statusTags.join('')}</div>` : ''}
         <div class="mini-scores">
           <div><span>구도</span><strong>${item.composition_score.toFixed(1)}</strong></div>
           <div><span>조명</span><strong>${item.lighting_score.toFixed(1)}</strong></div>
@@ -1545,9 +1682,9 @@ function renderGalleryCard(item) {
         ${tagPillsHtml ? `<div class="tag-pills">${tagPillsHtml}</div>` : ''}
         ${currentBurstFilter === 'stack' && item.is_burst && item.is_best_pick ? `
           <div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);display:flex;justify-content:space-between;align-items:center;" onclick="event.stopPropagation()">
-            <span style="font-size:0.74rem;color:var(--muted);font-weight:600;">🗂️ 연사 묶음 (${item.burst_total}장)</span>
-            <button class="filter-btn" style="padding:2px 8px;font-size:0.72rem;background:#f0f9ff;border-color:#bae6fd;color:#0369a1;" onclick="toggleExpandBurstGroup('${escapeHtml(item.burst_group_id)}', event)">
-              ${expandedBurstGroups.has(item.burst_group_id) ? '▲ B컷 접기' : `▼ B컷 ${item.burst_total - 1}장 펼치기`}
+            <span style="font-size:0.72rem;color:var(--muted);">연사 묶음 (${item.burst_total}장)</span>
+            <button class="filter-btn slim-btn" onclick="toggleExpandBurstGroup('${escapeHtml(item.burst_group_id)}', event)">
+              ${expandedBurstGroups.has(item.burst_group_id) ? 'B컷 접기 ▲' : `B컷 ${item.burst_total - 1}장 펼치기 ▼`}
             </button>
           </div>
         ` : ''}
@@ -1563,16 +1700,18 @@ function renderGallery(resetPaging = true) {
   const container = document.getElementById('gallery-grid');
   if (!container) return;
 
+  applyGalleryLayoutUI();
   const filtered = sortList(filterList(allData));
   if (!filtered.length) {
-    container.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:60px;color:var(--muted)">해당 조건의 분석 사진이 없습니다.</div>';
+    container.innerHTML = '<div class="ed-empty-state" style="grid-column:1/-1;text-align:center;padding:88px 20px;color:var(--muted);font-size:0.9rem;">해당 조건의 사진이 없습니다.</div>';
     return;
   }
 
   const itemsToRender = filtered.slice(0, currentGalleryRenderCount);
   const hasMore = filtered.length > currentGalleryRenderCount;
 
-  let html = itemsToRender.map(item => renderGalleryCard(item)).join('');
+  const isMosaic = galleryLayout === 'mosaic';
+  let html = itemsToRender.map(item => isMosaic ? renderMosaicTile(item) : renderGalleryCard(item)).join('');
 
   if (hasMore) {
     html += `
@@ -1690,19 +1829,39 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
+  const pickerModal = document.getElementById('compare-picker-modal');
+  const pickerOpen = pickerModal && pickerModal.style.display === 'flex';
+  const detailModal = document.getElementById('detail-modal');
+  const detailOpen = detailModal && detailModal.style.display === 'flex';
+
   if (e.key === 'Escape') {
+    if (pickerOpen && typeof closeComparePicker === 'function') {
+      closeComparePicker();
+      return;
+    }
     if (typeof closeDetailModal === 'function') closeDetailModal();
     if (typeof closeUsageModal === 'function') closeUsageModal();
     if (typeof closeUploadModal === 'function') closeUploadModal();
     if (typeof closeModelSettingsModal === 'function') closeModelSettingsModal();
     if (typeof closeTournamentModal === 'function') closeTournamentModal();
+  } else if (window.currentView === 'compare' && !detailOpen && !pickerOpen) {
+    if (e.key === 'ArrowRight' || e.key === 'k') {
+      if (typeof stepCompareFilmstrip === 'function') stepCompareFilmstrip(1);
+    } else if (e.key === 'ArrowLeft' || e.key === 'j') {
+      if (typeof stepCompareFilmstrip === 'function') stepCompareFilmstrip(-1);
+    } else if (e.key === 's' || e.key === 'S' || e.key === 'x' || e.key === 'X') {
+      if (typeof swapCompareSlots === 'function') swapCompareSlots();
+    } else if (e.key === 'a' || e.key === 'A') {
+      if (typeof openComparePicker === 'function') openComparePicker('a');
+    } else if (e.key === 'b' || e.key === 'B') {
+      if (typeof openComparePicker === 'function') openComparePicker('b');
+    }
   } else if (e.key === 'ArrowRight' || e.key === 'k') {
     if (typeof navigateDetail === 'function') navigateDetail(1);
   } else if (e.key === 'ArrowLeft' || e.key === 'j') {
     if (typeof navigateDetail === 'function') navigateDetail(-1);
   } else if (e.key === ' ' || e.code === 'Space') {
-    const modal = document.getElementById('detail-modal');
-    if (modal && modal.style.display === 'flex') {
+    if (detailOpen) {
       e.preventDefault();
       if (typeof toggleZoom === 'function') toggleZoom();
     }
@@ -1711,6 +1870,7 @@ window.addEventListener('keydown', (e) => {
 
 window.addEventListener('DOMContentLoaded', () => {
   initTheme();
+  initEditorialChrome();
   loadData();
 });
 
@@ -1738,6 +1898,9 @@ window.setBurstFilter = setBurstFilter;
 window.toggleExpandBurstGroup = toggleExpandBurstGroup;
 window.initTheme = initTheme;
 window.toggleTheme = toggleTheme;
+window.toggleToolsMenu = toggleToolsMenu;
+window.closeToolsMenu = closeToolsMenu;
+window.setGalleryLayout = setGalleryLayout;
 window.selectedBatchIds = selectedBatchIds;
 window.isBatchSelectMode = isBatchSelectMode;
 
@@ -1753,18 +1916,15 @@ function updateHideExcludedButtonUI() {
   const btn = document.getElementById('btn-toggle-hide-excluded');
   const label = document.getElementById('label-hide-excluded');
   if (!btn || !label) return;
+  btn.style.background = '';
+  btn.style.color = '';
+  btn.style.borderColor = '';
   if (isHideExcluded) {
     btn.classList.add('active');
-    btn.style.background = '#fef2f2';
-    btn.style.color = '#991b1b';
-    btn.style.borderColor = '#fca5a5';
-    label.textContent = '🧪 테스트 숨김 ON';
+    label.textContent = '테스트 숨김';
   } else {
     btn.classList.remove('active');
-    btn.style.background = '';
-    btn.style.color = '';
-    btn.style.borderColor = '';
-    label.textContent = '🧪 테스트 숨김 OFF';
+    label.textContent = '제외 포함';
   }
 }
 
