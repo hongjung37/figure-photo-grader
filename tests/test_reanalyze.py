@@ -185,6 +185,58 @@ class ReanalyzeFeatureTests(unittest.TestCase):
         self.assertEqual(delete_analyses(self.db_path, [record_id]), [record_id])
         self.assertEqual(get_analysis_history(self.db_path, record_id), [])
 
+    def test_concurrent_reanalyses_keep_every_evaluation(self):
+        from unittest import mock
+        from app.db import get_analysis_history, repository
+
+        record_id = save_analysis(self.db_path, _make_dummy_photo(), "first", _make_dummy_analysis(score=7.0))
+        archive = repository._archive_current_analysis
+        locked = []
+
+        def checked_archive(connection, *args):
+            locked.append(connection.in_transaction)
+            archive(connection, *args)
+
+        models = [f"model-{n}" for n in range(6)]
+        barrier = threading.Barrier(len(models))
+        errors = []
+
+        def reanalyze(model):
+            try:
+                barrier.wait(timeout=10)
+                update_analysis(self.db_path, record_id, model, _make_dummy_analysis(score=8.0))
+            except Exception as exc:
+                errors.append(exc)
+
+        with mock.patch.object(repository, "_archive_current_analysis", checked_archive):
+            threads = [threading.Thread(target=reanalyze, args=(m,)) for m in models]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+
+        self.assertEqual(errors, [])
+        # The write lock is already held when the old evaluation is read.
+        self.assertEqual(locked, [True] * len(models))
+        kept = [h["model"] for h in get_analysis_history(self.db_path, record_id)]
+        kept.append(get_analysis_by_id(self.db_path, record_id)["model"])
+        self.assertEqual(sorted(kept), sorted(["first", *models]))
+
+    def test_cross_check_keeps_evaluation_time(self):
+        import sqlite3
+        from app.db import get_analysis_history
+
+        record_id = save_analysis(self.db_path, _make_dummy_photo(), "gemini-2.5-flash-lite", _make_dummy_analysis())
+        evaluated_at = "2020-01-01T00:00:00+00:00"
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute("UPDATE photo_analyses SET created_at = ? WHERE id = ?", (evaluated_at, record_id))
+        conn.close()
+
+        res = update_cross_check_opinion(self.db_path, record_id, CrossCheckOpinion(model="gpt-6-luna", score=8.7, reason="보조 의견"))
+        self.assertEqual(res["created_at"], evaluated_at)
+        update_analysis(self.db_path, record_id, "gemini-3.0-flash", _make_dummy_analysis())
+        self.assertEqual(get_analysis_history(self.db_path, record_id)[0]["evaluated_at"], evaluated_at)
+
     def test_history_is_added_to_database_created_before_the_feature(self):
         import sqlite3
         from app.db import get_analysis_history
@@ -218,9 +270,14 @@ class ReanalyzeFeatureTests(unittest.TestCase):
             self.assertEqual(payload["id"], record_id)
             self.assertEqual([h["final_score"] for h in payload["history"]], [7.5])
             self.assertEqual(payload["history"][0]["model"], "gemini-2.5-flash-lite")
+            self.assertEqual(payload["current"]["model"], "gemini-3.0-flash")
+            self.assertEqual(payload["current"]["final_score"], 8.4)
+            self.assertEqual(payload["current"]["evaluated_at"], get_analysis_by_id(self.db_path, record_id)["created_at"])
 
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/history/424242") as resp:
-                self.assertEqual(json.loads(resp.read().decode("utf-8"))["history"], [])
+                missing = json.loads(resp.read().decode("utf-8"))
+            self.assertEqual(missing["history"], [])
+            self.assertIsNone(missing["current"])
 
             for bad in ("not-a-number", "", "-1", "1_0", f"extra/{record_id}", f"{record_id}/", "9" * 30):
                 with self.subTest(bad=bad), self.assertRaises(urllib.error.HTTPError) as ctx:
@@ -254,11 +311,16 @@ const history = [
     composition_score: null, lighting_score: 8, color_score: 8, technique_score: 8, final_reason: '' },
 ];
 const rows = w.buildAnalysisHistoryRows(item, history);
-console.log(JSON.stringify({
+// The page still holds an older evaluation than the server does.
+const body = {}; const count = {};
+const details = { open: true, dataset: {}, querySelector: s => (s === '.ed-history-body' ? body : count) };
+w.allData = [{ ...item, model: 'stale-model', final_score: 5.5 }];
+ctx.API = { fetchAnalysisHistory: async () => ({ current: { ...item, evaluated_at: item.created_at }, history }) };
+w.onAnalysisHistoryToggle(details, 7).then(() => console.log(JSON.stringify({
   none: w.renderAnalysisHistorySection({ id: 7, history_count: 0 }),
   section: w.renderAnalysisHistorySection(item),
-  rows,
-}));
+  rows, opened: body.innerHTML, count: count.textContent,
+})));
 """
         proc = subprocess.run(
             [node_bin, "-e", harness, str(PROJECT_ROOT / "static" / "js" / "analysis_history.js")],
@@ -269,6 +331,10 @@ console.log(JSON.stringify({
         self.assertEqual(out["none"], "")
         self.assertIn("이전 평가 2건", out["section"])
         self.assertIn("onAnalysisHistoryToggle(this, 7)", out["section"])
+
+        self.assertIn("gpt-6-luna", out["opened"])
+        self.assertNotIn("stale-model", out["opened"])
+        self.assertEqual(out["count"], "이전 평가 2건")
 
         rows = out["rows"]
         self.assertEqual(rows.count("<tr"), 3)

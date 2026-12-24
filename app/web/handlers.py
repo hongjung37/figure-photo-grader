@@ -41,7 +41,7 @@ from app.db import (
     get_all_collections,
     get_analyses_and_tags_for_export,
     get_analysis_by_id,
-    get_analysis_history,
+    get_analysis_evaluations,
     get_analysis_row_by_id,
     get_focal_stats,
     get_photo_thumbnail_and_hash,
@@ -430,7 +430,7 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
         self._send_json_ok({
             "success": True,
             "id": record_id,
-            "history": get_analysis_history(self.db_path, record_id),
+            **get_analysis_evaluations(self.db_path, record_id),
         })
 
     def _handle_get_image(self, path: str, query_str: str) -> None:

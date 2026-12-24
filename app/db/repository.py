@@ -597,14 +597,59 @@ def _archive_current_analysis(connection: sqlite3.Connection, record_id: int, ar
 _HISTORY_SCORE_KEYS = ("composition_score", "lighting_score", "color_score", "technique_score")
 
 
+def _format_evaluation(
+    model: str | None,
+    prompt_version: str | None,
+    prompt_hash: str | None,
+    analysis_json: str,
+    evaluated_at: str | None,
+) -> dict[str, Any]:
+    """Format one stored evaluation, current or archived, for the history view."""
+    try:
+        data = json.loads(analysis_json)
+    except (TypeError, ValueError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    entry: dict[str, Any] = {
+        "model": model,
+        "prompt_version": prompt_version,
+        "prompt_hash": prompt_hash,
+        "evaluated_at": evaluated_at,
+        "analysis_mode": data.get("analysis_mode"),
+        "figure_category": data.get("figure_category"),
+        "focus_status": data.get("focus_status"),
+        "final_reason": data.get("final_reason", ""),
+    }
+    for key in ("final_score", *_HISTORY_SCORE_KEYS):
+        try:
+            entry[key] = float(data[key])
+        except (KeyError, TypeError, ValueError):
+            entry[key] = None
+    return entry
+
+
 def get_analysis_history(db_path: Path | str, record_id: int) -> list[dict[str, Any]]:
     """Return the evaluations that re-analysis replaced for one photo, newest first."""
+    return get_analysis_evaluations(db_path, record_id)["history"]
+
+
+def get_analysis_evaluations(db_path: Path | str, record_id: int) -> dict[str, Any]:
+    """Return {"current": evaluation or None, "history": replaced evaluations, newest first}.
+
+    Both parts come from one database snapshot, so they always fit together.
+    """
     database = Path(db_path)
     if not database.is_file():
-        return []
+        return {"current": None, "history": []}
     ensure_db_columns(database)
     with closing(get_db_connection(database)) as conn:
         try:
+            conn.execute("BEGIN")
+            current_row = conn.execute(
+                "SELECT model, prompt_version, prompt_hash, analysis_json, created_at FROM photo_analyses WHERE id = ?",
+                (record_id,),
+            ).fetchone()
             rows = conn.execute(
                 """SELECT id, model, prompt_version, prompt_hash, final_score,
                           analysis_json, evaluated_at, archived_at
@@ -612,36 +657,19 @@ def get_analysis_history(db_path: Path | str, record_id: int) -> list[dict[str, 
                 (record_id,),
             ).fetchall()
         except sqlite3.OperationalError:
-            return []
+            return {"current": None, "history": []}
 
     history: list[dict[str, Any]] = []
     for hid, model, prompt_version, prompt_hash, final_score, analysis_json, evaluated_at, archived_at in rows:
-        try:
-            data = json.loads(analysis_json)
-        except (TypeError, ValueError):
-            data = {}
-        if not isinstance(data, dict):
-            data = {}
-        entry: dict[str, Any] = {
-            "id": int(hid),
-            "model": model,
-            "prompt_version": prompt_version,
-            "prompt_hash": prompt_hash,
-            "evaluated_at": evaluated_at,
-            "archived_at": archived_at,
-            "final_score": float(final_score) if final_score is not None else None,
-            "analysis_mode": data.get("analysis_mode"),
-            "figure_category": data.get("figure_category"),
-            "focus_status": data.get("focus_status"),
-            "final_reason": data.get("final_reason", ""),
-        }
-        for key in _HISTORY_SCORE_KEYS:
-            try:
-                entry[key] = float(data[key])
-            except (KeyError, TypeError, ValueError):
-                entry[key] = None
+        entry = _format_evaluation(model, prompt_version, prompt_hash, analysis_json, evaluated_at)
+        entry["id"] = int(hid)
+        entry["archived_at"] = archived_at
+        entry["final_score"] = float(final_score) if final_score is not None else None
         history.append(entry)
-    return history
+    return {
+        "current": _format_evaluation(*current_row) if current_row else None,
+        "history": history,
+    }
 
 
 def update_analysis(
@@ -669,6 +697,9 @@ def update_analysis(
     with closing(get_db_connection(database)) as connection, connection:
         connection.execute("PRAGMA foreign_keys = ON")
         ensure_history_table(connection)
+        # Take the write lock before reading, so a concurrent re-analysis cannot replace
+        # the evaluation between the archive copy and the UPDATE.
+        connection.execute("BEGIN IMMEDIATE")
         _archive_current_analysis(connection, record_id, now_iso)
         cursor = connection.execute(
             "UPDATE photo_analyses SET model = ?, analysis_json = ?, created_at = ?, prompt_version = ?, prompt_hash = ? WHERE id = ?",
@@ -685,12 +716,16 @@ def update_cross_check_opinion(
     record_id: int,
     cross_check: CrossCheckOpinion,
 ) -> dict[str, Any] | None:
-    """Update only the cross_check_opinion inside analysis_json without modifying base evaluation."""
+    """Update only the cross_check_opinion inside analysis_json without modifying base evaluation.
+
+    created_at is left alone: it records when the base evaluation was made.
+    """
     database = Path(db_path).expanduser()
     ensure_db_columns(database)
-    now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
     with closing(get_db_connection(database)) as connection, connection:
         connection.execute("PRAGMA foreign_keys = ON")
+        # Lock before reading, so this cannot write a stale evaluation over a concurrent re-analysis.
+        connection.execute("BEGIN IMMEDIATE")
         row = connection.execute(
             "SELECT analysis_json FROM photo_analyses WHERE id = ?", (record_id,)
         ).fetchone()
@@ -702,8 +737,8 @@ def update_cross_check_opinion(
             data = {}
         data["cross_check_opinion"] = cross_check.model_dump()
         connection.execute(
-            "UPDATE photo_analyses SET analysis_json = ?, created_at = ? WHERE id = ?",
-            (json.dumps(data, ensure_ascii=False), now_iso, record_id),
+            "UPDATE photo_analyses SET analysis_json = ? WHERE id = ?",
+            (json.dumps(data, ensure_ascii=False), record_id),
         )
     return get_analysis_by_id(database, record_id)
 

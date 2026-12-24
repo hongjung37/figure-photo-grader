@@ -50,13 +50,14 @@ function renderAnalysisHistorySection(item) {
   `;
 }
 
+// `item` is the current evaluation: the server's copy, or a gallery record as a fallback.
 function buildAnalysisHistoryRows(item, history) {
   const fmtModel = (m) => (window.ModelSettings && m) ? window.ModelSettings.formatBadge(m) : (m || '-');
   const current = {
     isCurrent: true,
     model: item.model,
     prompt_version: item.prompt_version,
-    evaluated_at: item.created_at,
+    evaluated_at: item.evaluated_at || item.created_at,
     final_score: item.final_score,
     composition_score: item.composition_score,
     lighting_score: item.lighting_score,
@@ -94,12 +95,15 @@ async function onAnalysisHistoryToggle(detailsEl, id) {
   const bodyEl = detailsEl.querySelector('.ed-history-body');
   if (!bodyEl) return;
   const dataList = (typeof allData !== 'undefined' ? allData : (window.allData || []));
-  const item = dataList.find(d => d.id === id);
-  if (!item) return;
 
   try {
     const res = await API.fetchAnalysisHistory(id);
     const history = (res && Array.isArray(res.history)) ? res.history : [];
+    // The page may have loaded before a re-analysis made elsewhere, so prefer the server's copy.
+    const current = (res && res.current) || dataList.find(d => d.id === id);
+    if (!current) throw new Error('레코드를 찾을 수 없습니다.');
+    const countEl = detailsEl.querySelector('.ed-history-count');
+    if (countEl) countEl.textContent = `이전 평가 ${history.length}건`;
     const headCells = HISTORY_SUB_SCORES.map(([, label]) => `<th class="ed-history-num">${label}</th>`).join('');
     bodyEl.innerHTML = `
       <div class="ed-history-scroll">
@@ -107,7 +111,7 @@ async function onAnalysisHistoryToggle(detailsEl, id) {
           <thead>
             <tr><th>평가 시각</th><th>모델 · 프롬프트</th><th class="ed-history-num">종합</th>${headCells}</tr>
           </thead>
-          <tbody>${buildAnalysisHistoryRows(item, history)}</tbody>
+          <tbody>${buildAnalysisHistoryRows(current, history)}</tbody>
         </table>
       </div>
       <div class="ed-history-note">종합 점수 옆 숫자는 바로 이전 평가 대비 변화입니다. 행에 마우스를 올리면 당시 종합 사유가 표시됩니다.</div>
