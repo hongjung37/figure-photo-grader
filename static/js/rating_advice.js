@@ -46,7 +46,7 @@ async function submitUserScore(id) {
   if (raw !== '') {
     scoreVal = parseFloat(raw);
     if (isNaN(scoreVal) || scoreVal < 0 || scoreVal > 10) {
-      alert('점수는 0.0점에서 10.0점 사이로 입력해주세요.');
+      if (typeof showToast === 'function') showToast('점수는 0.0~10.0 사이로 입력해주세요.', { type: 'warn' });
       return;
     }
     scoreVal = Math.round(scoreVal * 10) / 10;
@@ -67,11 +67,14 @@ async function submitUserScore(id) {
       if (typeof currentView !== 'undefined' && currentView === 'insights' && typeof renderTagInsights === 'function') {
         renderTagInsights();
       }
+      if (typeof showToast === 'function') {
+        showToast(scoreVal === null ? '내 점수를 초기화했습니다.' : `내 점수 ${scoreVal.toFixed(1)}점 저장됨`, { type: 'success', duration: 2000 });
+      }
     } else {
-      alert('평점 저장 실패: ' + (data.error || '알 수 없는 오류'));
+      if (typeof showToast === 'function') showToast('평점 저장 실패: ' + (data.error || '알 수 없는 오류'), { type: 'error' });
     }
   } catch (err) {
-    alert('평점 저장 중 네트워크 오류: ' + err.message);
+    if (typeof showToast === 'function') showToast('평점 저장 중 오류: ' + err.message, { type: 'error' });
   }
 }
 
@@ -82,7 +85,6 @@ function setQuickUserScore(id, score) {
 }
 
 function clearUserScore(id) {
-  if (!confirm('직접 매긴 평가 점수를 초기화하시겠습니까?')) return;
   const input = document.getElementById('detail-user-score-input');
   if (input) input.value = '';
   submitUserScore(id);
@@ -131,10 +133,16 @@ async function requestLrAdvice(recordId, btn) {
   }
   const badgeText = window.ModelSettings ? window.ModelSettings.formatBadge(chosenModel) : chosenModel;
 
-  btn.textContent = `${badgeText} 분석 중...`;
-  btn.disabled = true;
+  const controller = new AbortController();
+  const timerHandle = (typeof startAiTaskTimer === 'function')
+    ? startAiTaskTimer(btn, `${badgeText} 분석 중`, controller)
+    : null;
+  if (!timerHandle) {
+    btn.textContent = `${badgeText} 분석 중...`;
+    btn.disabled = true;
+  }
   try {
-    const data = await API.fetchLightroomAdvice(recordId, shouldForce, chosenModel);
+    const data = await API.fetchLightroomAdvice(recordId, shouldForce, chosenModel, { signal: controller.signal });
     if (data.success && data.advice) {
       if (data.used_model) {
         data.advice.used_model = data.used_model;
@@ -151,17 +159,22 @@ async function requestLrAdvice(recordId, btn) {
         const usedLabel = window.ModelSettings ? window.ModelSettings.formatBadge(data.advice.used_model) : data.advice.used_model;
         badgeEl.innerHTML = `<span style="font-size:0.73rem;background:rgba(99,102,241,0.14);color:#4f46e5;padding:2px 8px;border-radius:999px;font-weight:700;">${_escapeRatingHtml(usedLabel)}</span>`;
       }
-      btn.textContent = '🔄 보정 수치 다시 제안';
-      btn.disabled = false;
+      if (timerHandle) stopAiTaskTimer(timerHandle, '🔄 보정 수치 다시 제안');
+      else { btn.textContent = '🔄 보정 수치 다시 제안'; btn.disabled = false; }
+      if (typeof showToast === 'function') showToast('라이트룸 보정 수치를 업데이트했습니다.', { type: 'success', duration: 2200 });
     } else {
-      alert(`보정 수치 제안 실패: ${data.error || '알 수 없는 오류'}`);
-      btn.textContent = origText;
-      btn.disabled = false;
+      if (typeof showToast === 'function') showToast(`보정 수치 제안 실패: ${data.error || '알 수 없는 오류'}`, { type: 'error' });
+      if (timerHandle) stopAiTaskTimer(timerHandle);
+      else { btn.textContent = origText; btn.disabled = false; }
     }
   } catch (err) {
-    alert(`오류: ${err.message}`);
-    btn.textContent = origText;
-    btn.disabled = false;
+    if (err && err.name === 'AbortError') {
+      if (typeof showToast === 'function') showToast('라이트룸 보정 요청을 취소했습니다.', { type: 'info', duration: 2200 });
+    } else if (typeof showToast === 'function') {
+      showToast(`오류: ${err.message}`, { type: 'error' });
+    }
+    if (timerHandle) stopAiTaskTimer(timerHandle);
+    else { btn.textContent = origText; btn.disabled = false; }
   }
 }
 

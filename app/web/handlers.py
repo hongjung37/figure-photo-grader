@@ -100,8 +100,11 @@ def suggest_lightroom_advice(*args, **kwargs):
 from app.services.image_processor import (
     PreparedPhoto,
     compute_dhash_from_bytes,
+    detect_image_mime_type,
     dhash_from_sqlite,
     dhash_to_sqlite,
+    find_local_photo_path,
+    get_file_sha256,
     get_original_photo_path,
     hamming_distance,
     make_thumbnail_bytes,
@@ -122,6 +125,7 @@ _TAG_FILTER_JS = load_template_file("static/js/tag_filter.js")
 _CROP_VIEWER_JS = load_template_file("static/js/crop_viewer.js")
 _TOURNAMENT_JS = load_template_file("static/js/tournament.js")
 _BLIND_RATING_JS = load_template_file("static/js/blind_rating.js")
+_CALIBRATION_JS = load_template_file("static/js/calibration.js")
 _TAG_INSIGHTS_JS = load_template_file("static/js/tag_insights.js")
 _MODALS_JS = load_template_file("static/js/modals.js")
 _RATING_ADVICE_JS = load_template_file("static/js/rating_advice.js")
@@ -145,6 +149,8 @@ DASHBOARD_HTML = (
     + "\n"
     + _BLIND_RATING_JS
     + "\n"
+    + _CALIBRATION_JS
+    + "\n"
     + _TAG_INSIGHTS_JS
     + "\n"
     + _MODALS_JS
@@ -162,51 +168,14 @@ DASHBOARD_HTML = (
 )
 
 
-_FILE_HASH_CACHE: dict[tuple[str, int, float], str] = {}
-
-
 def _get_file_sha256(path: Path) -> str:
-    """Calculate and cache SHA-256 hash using chunked streaming."""
-    try:
-        st = path.stat()
-        cache_key = (str(path), st.st_size, st.st_mtime)
-        cached = _FILE_HASH_CACHE.get(cache_key)
-        if cached is not None:
-            return cached
-        digest = hashlib.sha256()
-        with path.open("rb") as f:
-            for chunk in iter(lambda: f.read(1024 * 1024), b""):
-                digest.update(chunk)
-        h = digest.hexdigest()
-        if len(_FILE_HASH_CACHE) > 500:
-            _FILE_HASH_CACHE.clear()
-        _FILE_HASH_CACHE[cache_key] = h
-        return h
-    except OSError:
-        return ""
+    """Backward-compatible wrapper for get_file_sha256."""
+    return get_file_sha256(path)
 
 
 def _find_local_photo_path(filename: str, expected_sha256: str | None = None) -> Path | None:
-    """Find a project-local photo without depending on the process working directory."""
-    safe_name = Path(str(filename).replace("\\", "/")).name
-    if not safe_name or safe_name in {".", ".."}:
-        return None
-    allowed_dirs = [
-        (PROJECT_ROOT / "test_photo").resolve(),
-        PROJECT_ROOT.resolve(),
-        (PROJECT_ROOT / "outputs").resolve(),
-    ]
-    for base in allowed_dirs:
-        candidate = (base / safe_name).resolve()
-        try:
-            if candidate.is_relative_to(base) and candidate.is_file():
-                if expected_sha256:
-                    if _get_file_sha256(candidate) != expected_sha256:
-                        continue
-                return candidate
-        except (ValueError, OSError):
-            continue
-    return None
+    """Backward-compatible wrapper for find_local_photo_path."""
+    return find_local_photo_path(filename, expected_sha256=expected_sha256)
 
 
 def _load_prepared_photo_for_record(db_path: Path, row: dict[str, Any] | Any) -> PreparedPhoto:
@@ -481,15 +450,28 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
                             self.send_response(HTTPStatus.OK)
                             self.send_header("Content-Type", mime_type)
                             self.send_header("Content-Length", str(len(image_bytes)))
+                            self.send_header("X-Photo-Source", "store")
                             self.send_header("Cache-Control", "public, max-age=86400")
                             self.end_headers()
                             self.wfile.write(image_bytes)
                             return
+                    local_path = _find_local_photo_path(fname, expected_sha256=sha256)
+                    if local_path is not None:
+                        image_bytes = local_path.read_bytes()
+                        self.send_response(HTTPStatus.OK)
+                        self.send_header("Content-Type", detect_image_mime_type(local_path))
+                        self.send_header("Content-Length", str(len(image_bytes)))
+                        self.send_header("X-Photo-Source", "local")
+                        self.send_header("Cache-Control", "public, max-age=86400")
+                        self.end_headers()
+                        self.wfile.write(image_bytes)
+                        return
                 if thumb_blob:
                     self.send_response(HTTPStatus.OK)
                     self.send_header("Content-Type", "image/webp")
                     self.send_header("Content-Length", str(len(thumb_blob)))
-                    self.send_header("Cache-Control", "public, max-age=86400")
+                    self.send_header("X-Photo-Source", "thumbnail")
+                    self.send_header("Cache-Control", "no-cache" if wants_original else "public, max-age=86400")
                     self.end_headers()
                     self.wfile.write(thumb_blob)
                     return
@@ -501,6 +483,7 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
                     self.send_response(HTTPStatus.OK)
                     self.send_header("Content-Type", "image/webp")
                     self.send_header("Content-Length", str(len(thumb_bytes)))
+                    self.send_header("X-Photo-Source", "thumbnail")
                     self.send_header("Cache-Control", "public, max-age=86400")
                     self.end_headers()
                     self.wfile.write(thumb_bytes)
@@ -517,6 +500,7 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", "image/svg+xml")
         self.send_header("Content-Length", str(len(svg)))
+        self.send_header("X-Photo-Source", "missing")
         self.end_headers()
         self.wfile.write(svg)
 

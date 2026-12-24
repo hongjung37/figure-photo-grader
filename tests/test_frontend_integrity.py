@@ -16,6 +16,7 @@ class FrontendIntegrityTests(unittest.TestCase):
             PROJECT_ROOT / "static/js/crop_viewer.js",
             PROJECT_ROOT / "static/js/tournament.js",
             PROJECT_ROOT / "static/js/blind_rating.js",
+            PROJECT_ROOT / "static/js/calibration.js",
             PROJECT_ROOT / "static/js/tag_insights.js",
             PROJECT_ROOT / "static/js/modals.js",
             PROJECT_ROOT / "static/js/rating_advice.js",

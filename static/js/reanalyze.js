@@ -426,11 +426,25 @@ function openBatchReanalyzeModal() {
   if (strip) {
     const dataList = (typeof allData !== 'undefined' ? allData : (window.allData || []));
     const items = dataList.filter(it => batchIds.has(Number(it.id)));
+    const missingOrigCount = items.filter(it => it.has_original === false).length;
+    const origWarnEl = document.getElementById('batch-reanalyze-orig-warning');
+    if (origWarnEl) {
+      if (missingOrigCount > 0) {
+        origWarnEl.textContent = `⚠️ 선택한 사진 중 ${missingOrigCount}장은 고해상도 원본이 없어 DB 썸네일 기준으로 재평가됩니다.`;
+        origWarnEl.style.display = 'block';
+      } else {
+        origWarnEl.textContent = '';
+        origWarnEl.style.display = 'none';
+      }
+    }
     strip.innerHTML = items.map(it => {
       const score = (it.final_score != null) ? Number(it.final_score).toFixed(1) : '-';
       const mBadge = (window.ModelSettings && it.model) ? window.ModelSettings.formatBadge(it.model) : (it.model || '');
       const ccBadge = it.cross_check_opinion
         ? `<span style="font-size:0.65rem;background:rgba(2,132,199,0.12);color:#0284c7;padding:1px 4px;border-radius:3px;">🤝${Number(it.cross_check_opinion.score).toFixed(1)}</span>`
+        : '';
+      const thumbBadge = it.has_original === false
+        ? `<span style="font-size:0.64rem;background:var(--warn-soft, rgba(138,90,0,0.1));color:var(--warn, #8a5a00);padding:1px 4px;border-radius:3px;font-weight:700;">썸네일</span>`
         : '';
       return `
         <div style="flex:0 0 160px;background:var(--card-bg, #fff);border:1px solid var(--line, #cbd5e1);border-radius:8px;padding:6px;display:flex;gap:8px;align-items:center;">
@@ -441,6 +455,7 @@ function openBatchReanalyzeModal() {
               <span style="font-size:0.75rem;font-weight:800;color:var(--blue);">${score}점</span>
               ${mBadge ? `<span style="font-size:0.68rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${_escapeReanalyzeHtml(mBadge)}</span>` : ''}
               ${ccBadge}
+              ${thumbBadge}
             </div>
           </div>
         </div>
@@ -451,7 +466,7 @@ function openBatchReanalyzeModal() {
   }
 
   // Set default model from ModelSettings
-  const savedTier = (window.ModelSettings && window.ModelSettings.get('photo_grading')) || 'standard';
+  const savedTier = (window.ModelSettings && window.ModelSettings.get('photo_grading')) || 'luna';
   const tierSelect = document.getElementById('batch-reanalyze-tier');
   if (tierSelect && Array.from(tierSelect.options).some(o => o.value === savedTier)) {
     tierSelect.value = savedTier;

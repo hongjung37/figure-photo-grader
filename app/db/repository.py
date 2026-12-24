@@ -23,7 +23,9 @@ from app.services.image_processor import (
     compute_dhash_from_bytes,
     dhash_from_sqlite,
     dhash_to_sqlite,
+    find_local_photo_path,
     get_original_photo_path,
+    list_stored_original_hashes,
     save_original_photo,
     _json_safe,
 )
@@ -171,7 +173,8 @@ def get_all_analyses(db_path: Path, max_hamming_dist: int = 15) -> list[dict]:
                       model, exif_json, analysis_json, created_at,
                       lr_advice_json, sns_advice_json, review_status,
                       user_notes, dhash, user_score, captured_at, color_sig,
-                      is_excluded, prompt_version, prompt_hash
+                      is_excluded, prompt_version, prompt_hash,
+                      CASE WHEN thumbnail IS NOT NULL AND length(thumbnail) > 0 THEN 1 ELSE 0 END AS has_thumbnail
                FROM photo_analyses ORDER BY id DESC"""
         ).fetchall()
 
@@ -221,6 +224,7 @@ def get_all_analyses(db_path: Path, max_hamming_dist: int = 15) -> list[dict]:
                         except Exception:
                             pass
 
+    stored_hashes = list_stored_original_hashes(db_path)
     results = []
     for row in rows:
         aid = int(row["id"])
@@ -229,6 +233,8 @@ def get_all_analyses(db_path: Path, max_hamming_dist: int = 15) -> list[dict]:
             tags_by_id.get(aid),
             dhash_override=dhash_overrides.get(aid),
             collection_ids=collections_by_id.get(aid, []),
+            db_path=db_path,
+            stored_original_hashes=stored_hashes,
         )
         if formatted:
             results.append(formatted)
@@ -362,6 +368,8 @@ def _format_analysis_row(
     tags_dict: dict[str, list[str]] | None = None,
     dhash_override: int | None = None,
     collection_ids: list[int] | None = None,
+    db_path: Path | None = None,
+    stored_original_hashes: set[str] | None = None,
 ) -> dict[str, Any] | None:
     """Format a raw database row into the standardized analysis record dictionary."""
     aid = int(row["id"])
@@ -420,6 +428,30 @@ def _format_analysis_row(
         has_lists = bool(analysis_data.get("strengths")) or bool(analysis_data.get("improvements"))
         analysis_mode = "full" if (has_notes or has_lists) else "fast"
 
+    sha256_val = str(row["sha256"] or "")
+    row_keys = set(row.keys())
+    has_thumb = bool(row["has_thumbnail"]) if "has_thumbnail" in row_keys else bool(
+        "thumbnail" in row_keys and row["thumbnail"]
+    )
+    original_source = "thumbnail" if has_thumb else "missing"
+    has_original = False
+    if sha256_val:
+        if stored_original_hashes is not None:
+            if sha256_val in stored_original_hashes:
+                original_source = "store"
+                has_original = True
+        elif db_path is not None:
+            if any(
+                get_original_photo_path(db_path, sha256_val, mime_type).is_file()
+                for mime_type in ("image/jpeg", "image/png", "image/webp")
+            ):
+                original_source = "store"
+                has_original = True
+        if not has_original and (stored_original_hashes is not None or db_path is not None):
+            if find_local_photo_path(row["source_filename"], expected_sha256=sha256_val):
+                original_source = "local"
+                has_original = True
+
     return {
         "id": aid,
         "sha256": row["sha256"],
@@ -428,6 +460,8 @@ def _format_analysis_row(
         "height": row["height"],
         "format": row["image_format"],
         "model": row["model"],
+        "has_original": has_original,
+        "original_source": original_source,
         "prompt_version": row["prompt_version"] if "prompt_version" in row.keys() else None,
         "prompt_hash": row["prompt_hash"] if "prompt_hash" in row.keys() else None,
         "analysis_mode": analysis_mode,
@@ -499,7 +533,7 @@ def get_analysis_by_id(db_path: Path, record_id: int) -> dict[str, Any] | None:
         tag = str(r["tag"])
         tags_dict.setdefault(ckey, []).append(tag)
 
-    return _format_analysis_row(row, tags_dict, collection_ids=collection_ids)
+    return _format_analysis_row(row, tags_dict, collection_ids=collection_ids, db_path=Path(db_path))
 
 
 def update_analysis(

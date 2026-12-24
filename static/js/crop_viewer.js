@@ -113,6 +113,11 @@ function renderCropRatioDetailArea(ratioKey, currentAdv, recordId) {
     : '';
   const cropSelectHtml = `<select id="sns-crop-model-select-${recordId}" class="select-input" style="padding:3px 7px;font-size:0.74rem;height:auto;" onchange="if(typeof window !== 'undefined' && window.ModelSettings) window.ModelSettings.set('sns_crop', this.value)" title="SNS 크롭 분석 모델 선택">${cropModelOptions}</select>`;
 
+  const isMissingOriginal = Boolean(item && item.has_original === false);
+  const missingOrigHintHtml = isMissingOriginal
+    ? `<div class="ed-orig-missing-banner" style="margin-top:8px;">원본 없음 · DB 썸네일 기준으로 다운로드 및 크롭됩니다.</div>`
+    : '';
+
   if (isOriginal) {
     const bestKey = currentAdv ? currentAdv.best_ratio_key : null;
     const bestReason = currentAdv ? currentAdv.best_ratio_reason : null;
@@ -153,10 +158,11 @@ function renderCropRatioDetailArea(ratioKey, currentAdv, recordId) {
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
             ${cropSelectHtml}
             <button class="filter-btn" style="padding:4px 9px;font-size:0.76rem;background:var(--card);color:var(--muted);border-color:var(--line);" onclick="requestAllSnsCrops(${recordId}, this)">🔄 전체 일괄 재분석</button>
-            <a class="upload-btn" style="padding:5px 12px;font-size:0.78rem;background:#0284c7;text-decoration:none;display:inline-flex;align-items:center;color:white;" href="/api/image/${recordId}?original=1" download target="_blank">📥 원본 고해상도 다운로드</a>
+            <a class="upload-btn" style="padding:5px 12px;font-size:0.78rem;background:${isMissingOriginal ? 'var(--warn, #8a5a00)' : '#0284c7'};text-decoration:none;display:inline-flex;align-items:center;color:white;" href="/api/image/${recordId}?original=1" download target="_blank" title="${isMissingOriginal ? '고해상도 원본이 없어 DB 썸네일이 다운로드됩니다.' : '고해상도 원본을 다운로드합니다.'}">${isMissingOriginal ? '📥 썸네일 다운로드 (원본 없음)' : '📥 원본 고해상도 다운로드'}</a>
           </div>
         </div>
         ${mainOpinionHtml}
+        ${missingOrigHintHtml}
       </div>
     `;
   }
@@ -174,10 +180,11 @@ function renderCropRatioDetailArea(ratioKey, currentAdv, recordId) {
             ${cropSelectHtml}
             <button class="filter-btn" style="padding:4px 9px;font-size:0.76rem;background:rgba(56,189,248,0.15);color:var(--blue);border-color:var(--line);" onclick="requestSingleSnsCrop('${ratioKey}', ${recordId}, this, true)">🔄 이 비율만 다시 제안</button>
             <button class="filter-btn" style="padding:4px 9px;font-size:0.76rem;background:var(--card);color:var(--muted);border-color:var(--line);" onclick="requestAllSnsCrops(${recordId}, this)">🔄 전체 4종 일괄 재분석</button>
-            <button class="upload-btn" id="btn-crop-download" style="padding:5px 12px;font-size:0.78rem;background:#0284c7;" onclick="downloadCroppedImage('${ratioKey}', ${recordId})">✂️ 이 비율로 잘라 다운로드</button>
+            <button class="upload-btn" id="btn-crop-download" style="padding:5px 12px;font-size:0.78rem;background:${isMissingOriginal ? 'var(--warn, #8a5a00)' : '#0284c7'};" onclick="downloadCroppedImage('${ratioKey}', ${recordId})" title="${isMissingOriginal ? '고해상도 원본이 없어 DB 썸네일 기준으로 크롭됩니다.' : '고해상도 원본 기준으로 크롭합니다.'}">${isMissingOriginal ? '✂️ 썸네일로 크롭 다운로드' : '✂️ 이 비율로 잘라 다운로드'}</button>
           </div>
         </div>
         <div id="crop-tip-desc" style="color:var(--ink);line-height:1.45;">${escapeHtml(box.composition_tip || '피사체 중심 추천 구도입니다.')}</div>
+        ${missingOrigHintHtml}
       </div>
     `;
   }
@@ -494,7 +501,8 @@ async function downloadCroppedImage(ratioKey, recordId) {
   ctx.drawImage(img, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, crop.sw, crop.sh);
 
   const safeName = item.filename.replace(/\.[^/.]+$/, '');
-  const outName = `${safeName}_${ratioKey.replace('crop_', '')}_${crop.sw}x${crop.sh}.png`;
+  const thumbSuffix = item.has_original === false ? '_thumb' : '';
+  const outName = `${safeName}_${ratioKey.replace('crop_', '')}_${crop.sw}x${crop.sh}${thumbSuffix}.png`;
   canvas.toBlob((blob) => {
     if (!blob) return;
     const url = URL.createObjectURL(blob);
@@ -541,19 +549,26 @@ async function requestSingleSnsCrop(ratioKey, recordId, btn, force=false) {
     ? selectEl.value
     : ((typeof window !== 'undefined' && window.ModelSettings) ? window.ModelSettings.get('sns_crop') : 'lite');
 
+  const label = `${chosenModel === 'luna' ? 'Luna 6' : 'AI'} 구도 분석 중`;
+  const controller = new AbortController();
+  const timerHandle = (typeof startAiTaskTimer === 'function') ? startAiTaskTimer(btn, label, controller) : null;
   const origText = btn.textContent;
-  btn.textContent = `${chosenModel === 'luna' ? 'Luna 6' : 'AI'} 맞춤 구도 분석 중...`;
-  btn.disabled = true;
+  if (!timerHandle) {
+    btn.textContent = `${label}...`;
+    btn.disabled = true;
+  }
 
   try {
-    const data = await ((typeof window !== 'undefined' && window.API) ? window.API.fetchSnsCrop(recordId, ratioKey, force, chosenModel) : (await fetch(`/api/sns-crop/${ratioKey}/${recordId}${force ? '?force=true' : ''}`, { method: 'POST' })).json());
+    const data = await ((typeof window !== 'undefined' && window.API)
+      ? window.API.fetchSnsCrop(recordId, ratioKey, force, chosenModel, { signal: controller.signal })
+      : (await fetch(`/api/sns-crop/${ratioKey}/${recordId}${force ? '?force=true' : ''}`, { method: 'POST', signal: controller.signal })).json());
     if (data.success && (data.crop_box || ratioKey === 'original' || data.advice)) {
+      if (timerHandle) stopAiTaskTimer(timerHandle);
       const item = (typeof allData !== 'undefined' && Array.isArray(allData))
         ? allData.find(d => d.id === recordId)
         : null;
       if (item) {
         if (!item.sns_advice) item.sns_advice = {};
-        // The server may have generated all 4 ratios at once; keep every cached crop.
         Object.assign(item.sns_advice, data.advice || {});
         if (data.crop_box) {
           item.sns_advice[ratioKey] = data.crop_box;
@@ -568,15 +583,20 @@ async function requestSingleSnsCrop(ratioKey, recordId, btn, force=false) {
         }
         selectCropRatio(ratioKey, recordId);
       }
+      if (typeof showToast === 'function') showToast('SNS 크롭 제안을 반영했습니다.', { type: 'success', duration: 2200 });
     } else {
-      alert(`크롭 제안 생성 실패: ${data.error || '알 수 없는 오류'}`);
-      btn.textContent = origText;
-      btn.disabled = false;
+      if (typeof showToast === 'function') showToast(`크롭 제안 실패: ${data.error || '알 수 없는 오류'}`, { type: 'error' });
+      if (timerHandle) stopAiTaskTimer(timerHandle);
+      else { btn.textContent = origText; btn.disabled = false; }
     }
   } catch (err) {
-    alert(`오류: ${err.message}`);
-    btn.textContent = origText;
-    btn.disabled = false;
+    if (err && err.name === 'AbortError') {
+      if (typeof showToast === 'function') showToast('SNS 크롭 분석을 취소했습니다.', { type: 'info', duration: 2200 });
+    } else if (typeof showToast === 'function') {
+      showToast(`오류: ${err.message}`, { type: 'error' });
+    }
+    if (timerHandle) stopAiTaskTimer(timerHandle);
+    else { btn.textContent = origText; btn.disabled = false; }
   }
 }
 
@@ -586,13 +606,21 @@ async function requestAllSnsCrops(recordId, btn) {
     ? selectEl.value
     : ((typeof window !== 'undefined' && window.ModelSettings) ? window.ModelSettings.get('sns_crop') : 'lite');
 
+  const label = `${chosenModel === 'luna' ? 'Luna 6' : 'AI'} 4종 구도 분석 중`;
+  const controller = new AbortController();
+  const timerHandle = (typeof startAiTaskTimer === 'function') ? startAiTaskTimer(btn, label, controller) : null;
   const origText = btn.textContent;
-  btn.textContent = `${chosenModel === 'luna' ? 'Luna 6' : 'AI'} 4종 구도 일괄 분석 중...`;
-  btn.disabled = true;
+  if (!timerHandle) {
+    btn.textContent = `${label}...`;
+    btn.disabled = true;
+  }
 
   try {
-    const data = await ((typeof window !== 'undefined' && window.API) ? window.API.fetchSnsCrop(recordId, 'all', true, chosenModel) : (await fetch(`/api/sns-crop/all/${recordId}?force=true`, { method: 'POST' })).json());
+    const data = await ((typeof window !== 'undefined' && window.API)
+      ? window.API.fetchSnsCrop(recordId, 'all', true, chosenModel, { signal: controller.signal })
+      : (await fetch(`/api/sns-crop/all/${recordId}?force=true`, { method: 'POST', signal: controller.signal })).json());
     if (data.success && data.advice) {
+      if (timerHandle) stopAiTaskTimer(timerHandle);
       const item = (typeof allData !== 'undefined' && Array.isArray(allData))
         ? allData.find(d => d.id === recordId)
         : null;
@@ -610,15 +638,20 @@ async function requestAllSnsCrops(recordId, btn) {
         }
         selectCropRatio(bestRatio, recordId);
       }
+      if (typeof showToast === 'function') showToast('4종 SNS 크롭 제안을 반영했습니다.', { type: 'success', duration: 2200 });
     } else {
-      alert(`크롭 제안 생성 실패: ${data.error || '알 수 없는 오류'}`);
-      btn.textContent = origText;
-      btn.disabled = false;
+      if (typeof showToast === 'function') showToast(`크롭 제안 실패: ${data.error || '알 수 없는 오류'}`, { type: 'error' });
+      if (timerHandle) stopAiTaskTimer(timerHandle);
+      else { btn.textContent = origText; btn.disabled = false; }
     }
   } catch (err) {
-    alert(`오류: ${err.message}`);
-    btn.textContent = origText;
-    btn.disabled = false;
+    if (err && err.name === 'AbortError') {
+      if (typeof showToast === 'function') showToast('4종 크롭 분석을 취소했습니다.', { type: 'info', duration: 2200 });
+    } else if (typeof showToast === 'function') {
+      showToast(`오류: ${err.message}`, { type: 'error' });
+    }
+    if (timerHandle) stopAiTaskTimer(timerHandle);
+    else { btn.textContent = origText; btn.disabled = false; }
   }
 }
 
@@ -628,13 +661,21 @@ async function requestSnsCaption(recordId, btn, force=false) {
     ? selectEl.value
     : ((typeof window !== 'undefined' && window.ModelSettings) ? window.ModelSettings.get('sns_caption') : 'lite');
 
+  const label = `${chosenModel === 'luna' ? 'Luna 6' : 'AI'} 캡션 생성 중`;
+  const controller = new AbortController();
+  const timerHandle = (typeof startAiTaskTimer === 'function') ? startAiTaskTimer(btn, label, controller) : null;
   const origText = btn.textContent;
-  btn.textContent = `${chosenModel === 'luna' ? 'Luna 6' : 'AI'} 캡션 생성 중...`;
-  btn.disabled = true;
+  if (!timerHandle) {
+    btn.textContent = `${label}...`;
+    btn.disabled = true;
+  }
 
   try {
-    const data = await ((typeof window !== 'undefined' && window.API) ? window.API.fetchSnsCaption(recordId, force, chosenModel) : (await fetch(`/api/sns-caption/${recordId}${force ? '?force=true' : ''}`, { method: 'POST' })).json());
+    const data = await ((typeof window !== 'undefined' && window.API)
+      ? window.API.fetchSnsCaption(recordId, force, chosenModel, { signal: controller.signal })
+      : (await fetch(`/api/sns-caption/${recordId}${force ? '?force=true' : ''}`, { method: 'POST', signal: controller.signal })).json());
     if (data.success && data.social_caption) {
+      if (timerHandle) stopAiTaskTimer(timerHandle);
       const item = (typeof allData !== 'undefined' && Array.isArray(allData))
         ? allData.find(d => d.id === recordId)
         : null;
@@ -650,15 +691,20 @@ async function requestSnsCaption(recordId, btn, force=false) {
           captionArea.innerHTML = renderSnsCaptionArea(item.sns_advice, recordId);
         }
       }
+      if (typeof showToast === 'function') showToast('SNS 캡션을 생성했습니다.', { type: 'success', duration: 2200 });
     } else {
-      alert(`캡션 생성 실패: ${data.error || '알 수 없는 오류'}`);
-      btn.textContent = origText;
-      btn.disabled = false;
+      if (typeof showToast === 'function') showToast(`캡션 생성 실패: ${data.error || '알 수 없는 오류'}`, { type: 'error' });
+      if (timerHandle) stopAiTaskTimer(timerHandle);
+      else { btn.textContent = origText; btn.disabled = false; }
     }
   } catch (err) {
-    alert(`오류: ${err.message}`);
-    btn.textContent = origText;
-    btn.disabled = false;
+    if (err && err.name === 'AbortError') {
+      if (typeof showToast === 'function') showToast('캡션 생성을 취소했습니다.', { type: 'info', duration: 2200 });
+    } else if (typeof showToast === 'function') {
+      showToast(`오류: ${err.message}`, { type: 'error' });
+    }
+    if (timerHandle) stopAiTaskTimer(timerHandle);
+    else { btn.textContent = origText; btn.disabled = false; }
   }
 }
 

@@ -300,8 +300,13 @@ function openDetailModal(id) {
         <div class="crop-box-overlay" id="crop-box-overlay">
           <span class="crop-overlay-badge" id="crop-overlay-badge"></span>
         </div>
-        <span class="zoom-hint">🔍 클릭하여 초점/데칼 2.4배 확대</span>
+        <span class="zoom-hint">${item.has_original === false ? '🔍 클릭하여 2.4배 확대 (썸네일)' : '🔍 클릭하여 초점/데칼 2.4배 확대'}</span>
       </div>
+      ${item.has_original === false ? `
+        <div class="ed-orig-missing-banner" role="status">
+          <span>원본 없음 · DB 썸네일로 표시 중 (2.4× 확대 · 재평가 · SNS 크롭 품질이 저하될 수 있습니다)</span>
+        </div>
+      ` : ''}
       <div class="kbd-hint">
         <span>단축키:</span>
         <span><span class="kbd-key">←</span>/<span class="kbd-key">J</span> 이전</span>
@@ -312,7 +317,7 @@ function openDetailModal(id) {
         <span><span class="kbd-key">Esc</span> 닫기</span>
       </div>
       <div style="margin-top:12px;font-size:0.84rem;color:var(--muted)">
-        <div><b>해상도:</b> ${item.width} × ${item.height}px (${_escapeDetailHtml(item.format)})</div>
+        <div><b>해상도:</b> ${item.width} × ${item.height}px (${_escapeDetailHtml(item.format)})${item.has_original === false ? ' · <span style="color:var(--warn);font-weight:700;">원본 없음(썸네일 폴백)</span>' : ''}</div>
         <div><b>촬영시각:</b> ${_escapeDetailHtml(item.captured_at ? _formatCapturedAt(item.captured_at).replace(/^촬영 /, '') : '정보 없음')}</div>
         <div><b>분석 모델:</b> <strong style="color:var(--text);">${_escapeDetailHtml(fmtModel(item.model))}</strong> <small>(${_escapeDetailHtml(item.model)})</small>${item.prompt_version ? ` · <b>프롬프트:</b> ${_escapeDetailHtml(item.prompt_version)}${item.prompt_hash ? ` <small style="font-family:monospace;">(${_escapeDetailHtml(item.prompt_hash)})</small>` : ''}` : ''} · <b>분석시각:</b> ${_escapeDetailHtml(item.created_at)}</div>
         ${renderExifSummary(item.exif, item.detected_camera_settings)}
@@ -413,6 +418,15 @@ function openDetailModal(id) {
 
       ${renderDetailCollectionSection(item)}
 
+      <div class="ed-status-bar" role="group" aria-label="검토 상태">
+        <span class="ed-status-label">검토 상태:</span>
+        ${['미검토', '확인 필요', '검토 완료', '토너먼트 1위'].map(st => {
+          const hint = st === '검토 완료' ? ' (P)' : st === '확인 필요' ? ' (W)' : st === '미검토' ? ' (U)' : '';
+          const active = (item.review_status || '미검토') === st ? 'active' : '';
+          return `<button type="button" class="ed-status-chip ${active}" data-status="${st}" onclick="setPhotoReviewStatus(${item.id}, '${st}')">${st}${hint}</button>`;
+        }).join('')}
+      </div>
+
       <!-- 사용자 직접 평점 매기기 & AI 비교 영역 -->
       <div class="user-score-section">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
@@ -444,7 +458,17 @@ function openDetailModal(id) {
           `).join('')}
         </div>
 
-        ${item.user_score !== null && item.user_score !== undefined ? scoreBoxFn(item.final_score, item.user_score) : ''}
+        ${item.user_score !== null && item.user_score !== undefined ? scoreBoxFn(item.final_score, item.user_score) : (() => {
+          const cal = (typeof getCalibratedInfoForItem === 'function') ? getCalibratedInfoForItem(item) : null;
+          if (!cal) return '';
+          const dStr = (cal.deltaFromAi > 0 ? '+' : '') + cal.deltaFromAi.toFixed(1);
+          return `
+            <div class="cal-detail-hint">
+              <span>🎯 내 기준 예상 점수: <strong>${cal.predicted.toFixed(1)}점</strong> <small>(AI ${item.final_score.toFixed(1)} → 보정 ${dStr})</small></span>
+              <button type="button" class="quick-score-btn" onclick="setQuickUserScore(${item.id}, ${cal.predicted.toFixed(1)})">${cal.predicted.toFixed(1)}점으로 채택</button>
+            </div>
+          `;
+        })()}
       </div>
 
       <!-- 세부 평가 요소 점수 요약 그래프 (우측 상단) -->

@@ -26,8 +26,7 @@ MODEL_PRESETS: dict[str, str] = {
     "hydrogen": "gemini-4-hydrogen",      # Gemini 4 Hydrogen (차세대 고속·고정밀 분석 모델)
     "4-hydrogen": "gemini-4-hydrogen",
 }
-DEFAULT_TIER = "standard"
-DEFAULT_MODEL = MODEL_PRESETS[DEFAULT_TIER]
+DEFAULT_TIER = "luna"
 FALLBACK_MODEL = "gemini-3.5-flash-lite"
 
 # OpenAI Models
@@ -40,6 +39,7 @@ OPENAI_MODEL_PRESETS: dict[str, str] = {
 }
 DEFAULT_OPENAI_TIER = "luna"
 DEFAULT_OPENAI_MODEL = os.environ.get("OPENAI_DEFAULT_MODEL", OPENAI_MODEL_PRESETS[DEFAULT_OPENAI_TIER])
+DEFAULT_MODEL = OPENAI_MODEL_PRESETS[DEFAULT_TIER] if DEFAULT_TIER in OPENAI_MODEL_PRESETS else MODEL_PRESETS["standard"]
 OPENAI_IMAGE_MAX_EDGE = 1536
 OPENAI_IMAGE_QUALITY = 88
 

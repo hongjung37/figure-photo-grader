@@ -193,6 +193,12 @@
       </div>
 
       <div class="ed-gallery-only" id="ed-gallery-only-controls" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto;">
+        <div class="ed-search-wrap">
+          <input type="search" id="gallery-search-input" class="select-input slim-select ed-gallery-search" placeholder="검색 (파일명·비평·태그·렌즈)" aria-label="갤러리 통합 검색" oninput="onGallerySearchInput(this.value)">
+          <kbd class="ed-search-kbd" id="gallery-search-kbd" aria-hidden="true">/</kbd>
+          <button type="button" id="btn-clear-gallery-search" class="ed-search-clear" style="display:none;" onclick="clearGallerySearch()" title="검색어 지우기" aria-label="검색어 지우기">×</button>
+        </div>
+
         <div class="ed-layout-switch" role="group" aria-label="갤러리 보기 방식">
           <button type="button" id="btn-layout-mosaic" class="ed-layout-btn active" onclick="setGalleryLayout('mosaic')" title="비율 보존 모자이크 갤러리">모자이크</button>
           <button type="button" id="btn-layout-cards" class="ed-layout-btn" onclick="setGalleryLayout('cards')" title="점수·비평 카드 보기">리뷰 카드</button>
@@ -201,6 +207,7 @@
         <select class="select-input slim-select" id="sort-select" onchange="renderGallery()" aria-label="정렬 기준">
           <option value="score_desc">AI 점수 높은 순</option>
           <option value="score_asc">AI 점수 낮은 순</option>
+          <option value="calibrated_desc">내 기준 보정 점수 순</option>
           <option value="user_score_desc">내 점수 높은 순</option>
           <option value="user_score_asc">내 점수 낮은 순</option>
           <option value="gap_desc">AI와 점수 차이 큰 순</option>
@@ -208,6 +215,8 @@
           <option value="captured_desc">최신 촬영 순</option>
           <option value="name">파일명 순</option>
         </select>
+
+        <button type="button" id="btn-toggle-calibrated-display" class="filter-btn slim-btn" onclick="toggleCalibratedGalleryDisplay()" title="AI 점수를 내 채점 기준에 맞춘 보정 점수로 표시합니다">보정 점수</button>
 
         <button type="button" id="btn-toggle-score-dist" class="filter-btn slim-btn" onclick="toggleScoreDistPanel()" style="display:inline-flex;align-items:center;gap:5px;">
           분포표 <span id="score-dist-toggle-arrow">▾</span>
@@ -267,6 +276,15 @@
         <div class="adv-filter-cell" style="grid-column: 1 / -1; padding-top:6px; border-top:1px dashed var(--line);">
           <span class="slim-section-label">프롬프트:</span>
           <div id="prompt-filter-chips" style="display:inline-flex;gap:4px;flex-wrap:wrap;align-items:center;"></div>
+          <span class="slim-divider"></span>
+          <span class="slim-section-label">검토 상태:</span>
+          <button type="button" class="filter-btn slim-btn active status-btn" data-status-val="all" onclick="setReviewStatusFilter('all', this)">전체</button>
+          <button type="button" class="filter-btn slim-btn status-btn" data-status-val="미검토" onclick="setReviewStatusFilter('미검토', this)">미검토</button>
+          <button type="button" class="filter-btn slim-btn status-btn" data-status-val="확인 필요" onclick="setReviewStatusFilter('확인 필요', this)">확인 필요</button>
+          <button type="button" class="filter-btn slim-btn status-btn" data-status-val="검토 완료" onclick="setReviewStatusFilter('검토 완료', this)">검토 완료</button>
+          <button type="button" class="filter-btn slim-btn status-btn" data-status-val="토너먼트 1위" onclick="setReviewStatusFilter('토너먼트 1위', this)">토너먼트 1위</button>
+          <span class="slim-divider"></span>
+          <button type="button" id="btn-filter-missing-orig" class="filter-btn slim-btn" onclick="toggleMissingOriginalFilter()" title="고해상도 원본이 없고 DB 썸네일만 남은 사진만 표시합니다.">원본 누락만 보기</button>
         </div>
 
         <!-- Row 3 Full Width: Aesthetic Tags -->
@@ -661,7 +679,7 @@
 
 <!-- Batch Reanalyze Modal -->
 <div class="modal-overlay" id="batch-reanalyze-modal" onclick="closeBatchReanalyzeModal(event)">
-  <div class="modal-content" style="max-width:680px;max-height:92vh;overflow-y:auto;" onclick="event.stopPropagation()">
+  <div class="modal-content" style="max-width:740px;max-height:92vh;overflow-y:auto;" onclick="event.stopPropagation()">
     <button class="close-btn" onclick="closeBatchReanalyzeModal()">&times;</button>
     <div style="display:flex;align-items:center;gap:10px;margin:0 0 6px;">
       <span style="font-size:1.6rem;">🔄</span>
@@ -681,6 +699,7 @@
         </div>
         <div id="batch-reanalyze-preview-strip" style="display:flex;gap:8px;overflow-x:auto;padding:8px;background:var(--card-sub, #f8fafc);border:1px solid var(--line, #e2e8f0);border-radius:10px;max-height:120px;">
         </div>
+        <div id="batch-reanalyze-orig-warning" class="ed-orig-missing-banner" style="display:none;margin-top:8px;"></div>
       </div>
 
       <!-- Batch Operation Mode Selection -->
@@ -698,9 +717,9 @@
           <label id="batch-mode-card-cc" class="reanalyze-mode-card" style="cursor:pointer;padding:10px 12px;margin:0;display:flex;align-items:flex-start;" onclick="selectBatchOperationMode('cross_check_only')">
             <input type="radio" name="batch-operation-mode" id="batch-op-mode-cc" value="cross_check_only" onchange="selectBatchOperationMode('cross_check_only')" style="margin-top:2px;">
             <div style="margin-left:8px;">
-              <div style="font-weight:800;font-size:0.88rem;color:var(--text);display:flex;align-items:center;gap:6px;">
-                <span>🤝 크로스체크만 채워넣기</span>
-                <span style="font-size:0.68rem;background:rgba(2,132,199,0.12);color:#0284c7;padding:1px 5px;border-radius:4px;font-weight:700;">경량 고속</span>
+              <div style="font-weight:800;font-size:0.88rem;color:var(--text);display:flex;align-items:center;gap:6px;flex-wrap:nowrap;">
+                <span style="white-space:nowrap;">🤝 크로스체크만 채워넣기</span>
+                <span style="font-size:0.68rem;background:rgba(2,132,199,0.12);color:#0284c7;padding:1px 6px;border-radius:4px;font-weight:700;white-space:nowrap;flex-shrink:0;">경량 고속</span>
               </div>
               <div style="font-size:0.73rem;color:var(--muted);margin-top:2px;line-height:1.4;">기존 주 점수는 보존하고, 상대 모델의 보조 의견만 빠르게 채워넣습니다.</div>
             </div>
@@ -714,8 +733,8 @@
           <div>
             <label class="reanalyze-sublabel" for="batch-reanalyze-tier">적용할 AI 모델:</label>
             <select id="batch-reanalyze-tier" class="select-input" style="width:100%;font-size:0.8rem;padding:6px 10px;">
-              <option value="standard" selected>🔍 Gemini Flash-Lite 3.5 (표준 화질 - 권장)</option>
-              <option value="luna">🌙 OpenAI GPT-6 Luna (최고 정확도 엄격 심사)</option>
+              <option value="luna" selected>🌙 GPT-6 Luna (엄격 심사 · 추천)</option>
+              <option value="standard">🔍 Gemini Flash-Lite 3.5 (표준 화질)</option>
               <option value="lite">⚡ Gemini Flash-Lite 3.1 (초고속 대량 스크리닝)</option>
               <option value="pro">💎 Gemini Flash 3.8 (고화질 디테일 심층 비평)</option>
               <option value="hydrogen">⚛️ Gemini 4 Hydrogen (차세대 고속·고정밀 분석)</option>
@@ -870,12 +889,15 @@
         <div class="ed-kbd-row"><span>포커스 사진 선택 토글</span><span><kbd class="kbd-key">Space</kbd></span></div>
         <div class="ed-kbd-row"><span>상세 라이트박스 열기</span><span><kbd class="kbd-key">Enter</kbd></span></div>
         <div class="ed-kbd-row"><span>2장 선택 시 1:1 비교</span><span><kbd class="kbd-key">C</kbd></span></div>
+        <div class="ed-kbd-row"><span>갤러리 통합 검색</span><span><kbd class="kbd-key">/</kbd></span></div>
+        <div class="ed-kbd-row"><span>검토 완료 / 확인 필요 / 미검토</span><span><kbd class="kbd-key">P</kbd> / <kbd class="kbd-key">W</kbd> / <kbd class="kbd-key">U</kbd></span></div>
       </section>
       <section class="ed-kbd-group">
         <h3>상세 라이트박스</h3>
         <div class="ed-kbd-row"><span>이전 / 다음 사진</span><span><kbd class="kbd-key">←</kbd>/<kbd class="kbd-key">→</kbd> 또는 <kbd class="kbd-key">J</kbd>/<kbd class="kbd-key">K</kbd></span></div>
         <div class="ed-kbd-row"><span>2.4배 줌 토글</span><span><kbd class="kbd-key">Space</kbd></span></div>
         <div class="ed-kbd-row"><span>내 점수 빠른 입력</span><span><kbd class="kbd-key">6</kbd>~<kbd class="kbd-key">9</kbd>, <kbd class="kbd-key">0</kbd>(10점)</span></div>
+        <div class="ed-kbd-row"><span>검토 상태 전환</span><span><kbd class="kbd-key">P</kbd> / <kbd class="kbd-key">W</kbd> / <kbd class="kbd-key">U</kbd></span></div>
         <div class="ed-kbd-row"><span>통계 제외 토글</span><span><kbd class="kbd-key">E</kbd></span></div>
       </section>
       <section class="ed-kbd-group">
@@ -896,12 +918,14 @@
 </footer>
 
 <button type="button" id="ed-back-top" class="ed-back-top" onclick="window.scrollTo({top:0,behavior:'smooth'})" title="맨 위로" aria-label="맨 위로">↑</button>
+<div id="ed-toast-container" class="ed-toast-container" aria-live="polite" aria-atomic="false"></div>
 
 <script src="/static/js/api.js"></script>
 <script src="/static/js/tag_filter.js"></script>
 <script src="/static/js/crop_viewer.js"></script>
 <script src="/static/js/tournament.js"></script>
 <script src="/static/js/blind_rating.js"></script>
+<script src="/static/js/calibration.js"></script>
 <script src="/static/js/tag_insights.js"></script>
 <script src="/static/js/modals.js"></script>
 <script src="/static/js/rating_advice.js"></script>

@@ -133,7 +133,7 @@ function summarizeFeedbackThemesClient(photoTextsList, themePatterns, totalCount
 }
 
 function setInsightsDimension(dim) {
-  insightsDimension = (dim === 'focal') ? 'focal' : 'tag';
+  insightsDimension = (dim === 'focal' || dim === 'calibration') ? dim : 'tag';
   window.insightsDimension = insightsDimension;
   renderTagInsights();
 }
@@ -1111,6 +1111,7 @@ function renderTagInsights() {
   const userRatePct = stats.totalPhotos ? Math.round((stats.userRatedPhotos / stats.totalPhotos) * 100) : 0;
   const categoriesMap = (typeof TAG_CATEGORIES !== 'undefined' ? TAG_CATEGORIES : (window.TAG_CATEGORIES || {}));
   const isFocalMode = insightsDimension === 'focal';
+  const isCalibrationMode = insightsDimension === 'calibration';
   const scopedForExclude = (typeof getScopedData === 'function') ? getScopedData(rawAll) : rawAll;
   const excludedCount = scopedForExclude.filter(d => d.is_excluded).length;
 
@@ -1118,26 +1119,33 @@ function renderTagInsights() {
     <div style="margin-bottom:14px;padding:10px 14px;background:rgba(79,70,229,0.08);border:1px solid rgba(99,102,241,0.35);border-radius:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
       <div style="font-size:0.84rem;color:var(--navy);font-weight:700;">
         📅 <strong>현재 기간 스코프 통계 적용 중:</strong> <span style="color:#4f46e5;">${escapeHtml(scopeLabel)}</span>
-        <span style="margin-left:6px;font-weight:600;color:var(--muted);">(대상 ${dataList.length}장 / 전체 ${rawAll.length}장 — 아래 태그·화각 통계는 모두 이 기간 내부 데이터만 집계됩니다)</span>
+        <span style="margin-left:6px;font-weight:600;color:var(--muted);">(대상 ${dataList.length}장 / 전체 ${rawAll.length}장 — 아래 태그·화각·보정 통계는 모두 이 기간 내부 데이터만 집계됩니다)</span>
       </div>
       <button type="button" class="filter-btn" style="padding:3px 10px;font-size:0.76rem;color:#ef4444;border-color:#fca5a5;background:#fff5f5;font-weight:700;" onclick="clearDateScope()">✕ 전체 기간으로 보기</button>
     </div>
   ` : '';
+
+  const toolbarSubtitle = isCalibrationMode
+    ? '내 채점 표본 기반 AI 편향 분석 · 미채점 예상 점수 산출'
+    : (isFocalMode ? '24mm — 100mm+ 구간별 강점·약점 진단' : '6대 물리 촬영 변수별 성적표');
 
   const toolbarHtml = scopeBannerHtml + `
     <!-- Insights Toolbar -->
     <div class="ed-section-head" style="margin-bottom:18px;">
       <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
         <div class="ed-seg-group">
-          <button type="button" class="toggle-logic-btn ${!isFocalMode ? 'active' : ''}" onclick="setInsightsDimension('tag')" style="font-size:0.8rem;padding:5px 12px;">
+          <button type="button" id="insights-dim-tag" class="toggle-logic-btn ${!isFocalMode && !isCalibrationMode ? 'active' : ''}" onclick="setInsightsDimension('tag')" style="font-size:0.8rem;padding:5px 12px;">
             촬영 레시피 (${stats.filteredCount})
           </button>
-          <button type="button" class="toggle-logic-btn ${isFocalMode ? 'active' : ''}" onclick="setInsightsDimension('focal')" style="font-size:0.8rem;padding:5px 12px;">
+          <button type="button" id="insights-dim-focal" class="toggle-logic-btn ${isFocalMode ? 'active' : ''}" onclick="setInsightsDimension('focal')" style="font-size:0.8rem;padding:5px 12px;">
             화각 분석 (${fStats.identifiedPhotos}장)
+          </button>
+          <button type="button" id="insights-dim-calibration" class="toggle-logic-btn ${isCalibrationMode ? 'active' : ''}" onclick="setInsightsDimension('calibration')" style="font-size:0.8rem;padding:5px 12px;">
+            내 점수 보정 (${stats.userRatedPhotos}장)
           </button>
         </div>
         <span style="font-size:0.78rem;color:var(--muted);">
-          ${isFocalMode ? '24mm — 100mm+ 구간별 강점·약점 진단' : '6대 물리 촬영 변수별 성적표'}
+          ${toolbarSubtitle}
         </span>
       </div>
 
@@ -1145,24 +1153,34 @@ function renderTagInsights() {
         ${excludedCount > 0 ? `
           <span class="ed-card-flag" title="통계 제외로 지정된 ${excludedCount}장 배제됨">제외 ${excludedCount}장</span>
         ` : ''}
-        <div class="ed-seg-group" style="padding:2px 8px;align-items:center;gap:4px;">
-          <span style="font-size:0.72rem;color:var(--subtle);">최소</span>
-          <select class="select-input" style="padding:2px 4px;font-size:0.75rem;border:none;background:transparent;font-weight:600;color:var(--ink);cursor:pointer;" onchange="setInsightsMinCount(this.value)">
-            <option value="1" ${insightsMinCount === 1 ? 'selected' : ''}>1장+</option>
-            <option value="2" ${insightsMinCount === 2 ? 'selected' : ''}>2장+ (권장)</option>
-            <option value="3" ${insightsMinCount === 3 ? 'selected' : ''}>3장+</option>
-            <option value="5" ${insightsMinCount === 5 ? 'selected' : ''}>5장+</option>
-          </select>
-        </div>
+        ${!isCalibrationMode ? `
+          <div class="ed-seg-group" style="padding:2px 8px;align-items:center;gap:4px;">
+            <span style="font-size:0.72rem;color:var(--subtle);">최소</span>
+            <select class="select-input" style="padding:2px 4px;font-size:0.75rem;border:none;background:transparent;font-weight:600;color:var(--ink);cursor:pointer;" onchange="setInsightsMinCount(this.value)">
+              <option value="1" ${insightsMinCount === 1 ? 'selected' : ''}>1장+</option>
+              <option value="2" ${insightsMinCount === 2 ? 'selected' : ''}>2장+ (권장)</option>
+              <option value="3" ${insightsMinCount === 3 ? 'selected' : ''}>3장+</option>
+              <option value="5" ${insightsMinCount === 5 ? 'selected' : ''}>5장+</option>
+            </select>
+          </div>
 
-        <div class="ed-seg-group">
-          <button class="toggle-logic-btn ${insightsRatingMode === 'ai' ? 'active' : ''}" onclick="setInsightsRatingMode('ai')">AI</button>
-          <button class="toggle-logic-btn ${insightsRatingMode === 'user' ? 'active' : ''}" onclick="setInsightsRatingMode('user')">내 점수</button>
-          <button class="toggle-logic-btn ${insightsRatingMode === 'diff' ? 'active' : ''}" onclick="setInsightsRatingMode('diff')">비교</button>
-        </div>
+          <div class="ed-seg-group">
+            <button class="toggle-logic-btn ${insightsRatingMode === 'ai' ? 'active' : ''}" onclick="setInsightsRatingMode('ai')">AI</button>
+            <button class="toggle-logic-btn ${insightsRatingMode === 'user' ? 'active' : ''}" onclick="setInsightsRatingMode('user')">내 점수</button>
+            <button class="toggle-logic-btn ${insightsRatingMode === 'diff' ? 'active' : ''}" onclick="setInsightsRatingMode('diff')">비교</button>
+          </div>
+        ` : ''}
       </div>
     </div>
   `;
+
+  if (isCalibrationMode) {
+    const calBody = (typeof renderCalibrationInsightsContent === 'function')
+      ? renderCalibrationInsightsContent(dataList)
+      : '<div style="text-align:center;padding:40px;color:var(--muted);">보정 모듈을 불러오지 못했습니다.</div>';
+    container.innerHTML = toolbarHtml + calBody;
+    return;
+  }
 
   if (isFocalMode) {
     container.innerHTML = toolbarHtml + renderFocalInsightsContent(fStats, dataList);

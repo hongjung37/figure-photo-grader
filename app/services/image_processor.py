@@ -140,6 +140,89 @@ def make_thumbnail_bytes(image_path_or_bytes: Path | bytes | str, max_dim: int =
         return out.getvalue()
 
 
+_FILE_HASH_CACHE: dict[tuple[str, int, float], str] = {}
+_ORIGINAL_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp")
+_MIME_BY_SUFFIX = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+}
+
+
+def get_file_sha256(path: Path) -> str:
+    """Calculate and cache SHA-256 hash using chunked streaming."""
+    try:
+        st = path.stat()
+        cache_key = (str(path), st.st_size, st.st_mtime)
+        cached = _FILE_HASH_CACHE.get(cache_key)
+        if cached is not None:
+            return cached
+        digest = hashlib.sha256()
+        with path.open("rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                digest.update(chunk)
+        h = digest.hexdigest()
+        if len(_FILE_HASH_CACHE) > 500:
+            _FILE_HASH_CACHE.clear()
+        _FILE_HASH_CACHE[cache_key] = h
+        return h
+    except OSError:
+        return ""
+
+
+def detect_image_mime_type(path: Path) -> str:
+    """Return MIME type inferred from image file suffix."""
+    return _MIME_BY_SUFFIX.get(path.suffix.lower(), "image/jpeg")
+
+
+def list_stored_original_hashes(db_path: str | Path) -> set[str]:
+    """Return SHA-256 stems present in managed and legacy photo_originals directories."""
+    hashes: set[str] = set()
+    dirs = [
+        Path(db_path).expanduser().parent / ORIGINALS_DIR_NAME,
+        PROJECT_ROOT / ORIGINALS_DIR_NAME,
+    ]
+    seen_dirs: set[Path] = set()
+    for d in dirs:
+        try:
+            resolved = d.resolve()
+        except OSError:
+            continue
+        if resolved in seen_dirs or not resolved.is_dir():
+            continue
+        seen_dirs.add(resolved)
+        try:
+            for entry in resolved.iterdir():
+                if entry.is_file() and entry.suffix.lower() in _ORIGINAL_SUFFIXES:
+                    hashes.add(entry.stem)
+        except OSError:
+            continue
+    return hashes
+
+
+def find_local_photo_path(filename: str, expected_sha256: str | None = None) -> Path | None:
+    """Find a project-local photo without depending on the process working directory."""
+    safe_name = Path(str(filename).replace("\\", "/")).name
+    if not safe_name or safe_name in {".", ".."}:
+        return None
+    allowed_dirs = [
+        (PROJECT_ROOT / "test_photo").resolve(),
+        PROJECT_ROOT.resolve(),
+        (PROJECT_ROOT / "outputs").resolve(),
+    ]
+    for base in allowed_dirs:
+        candidate = (base / safe_name).resolve()
+        try:
+            if candidate.is_relative_to(base) and candidate.is_file():
+                if expected_sha256 and get_file_sha256(candidate) != expected_sha256:
+                    continue
+                return candidate
+        except (ValueError, OSError):
+            continue
+    return None
+
+
 def get_original_photo_path(db_path: str | Path, sha256: str, mime_type: str) -> Path:
     """Return the managed high-resolution path for a stored, privacy-filtered upload."""
     suffix = {

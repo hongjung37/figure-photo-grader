@@ -200,33 +200,39 @@ const API = {
     return await res.json();
   },
 
-  async fetchLightroomAdvice(id, force = false, model = '') {
+  async fetchLightroomAdvice(id, force = false, model = '', options = {}) {
     const chosenModel = model || ModelSettings.get('lightroom_advice');
     const params = new URLSearchParams();
     if (force) params.set('force', 'true');
     if (chosenModel) params.set('model', chosenModel);
     const qs = params.toString() ? `?${params.toString()}` : '';
-    const res = await fetch(`/api/post-process-advice/${id}${qs}`, { method: 'POST' });
+    const fetchOpts = { method: 'POST' };
+    if (options && options.signal) fetchOpts.signal = options.signal;
+    const res = await fetch(`/api/post-process-advice/${id}${qs}`, fetchOpts);
     return await res.json();
   },
 
-  async fetchSnsCrop(id, ratioKey = 'all', force = false, model = '') {
+  async fetchSnsCrop(id, ratioKey = 'all', force = false, model = '', options = {}) {
     const chosenModel = model || ModelSettings.get('sns_crop');
     const params = new URLSearchParams();
     if (force) params.set('force', 'true');
     if (chosenModel) params.set('model', chosenModel);
     const qs = params.toString() ? `?${params.toString()}` : '';
-    const res = await fetch(`/api/sns-crop/${ratioKey}/${id}${qs}`, { method: 'POST' });
+    const fetchOpts = { method: 'POST' };
+    if (options && options.signal) fetchOpts.signal = options.signal;
+    const res = await fetch(`/api/sns-crop/${ratioKey}/${id}${qs}`, fetchOpts);
     return await res.json();
   },
 
-  async fetchSnsCaption(id, force = false, model = '') {
+  async fetchSnsCaption(id, force = false, model = '', options = {}) {
     const chosenModel = model || ModelSettings.get('sns_caption');
     const params = new URLSearchParams();
     if (force) params.set('force', 'true');
     if (chosenModel) params.set('model', chosenModel);
     const qs = params.toString() ? `?${params.toString()}` : '';
-    const res = await fetch(`/api/sns-caption/${id}${qs}`, { method: 'POST' });
+    const fetchOpts = { method: 'POST' };
+    if (options && options.signal) fetchOpts.signal = options.signal;
+    const res = await fetch(`/api/sns-caption/${id}${qs}`, fetchOpts);
     return await res.json();
   },
 
