@@ -49,6 +49,28 @@ def ensure_tag_tables(connection: sqlite3.Connection) -> None:
         "ON photo_analysis_tags (category_key, tag)"
     )
     ensure_collection_tables(connection)
+    ensure_history_table(connection)
+
+
+def ensure_history_table(connection: sqlite3.Connection) -> None:
+    """Create the table that keeps each evaluation a re-analysis replaced."""
+    connection.execute(
+        """CREATE TABLE IF NOT EXISTS photo_analysis_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            analysis_id INTEGER NOT NULL REFERENCES photo_analyses(id) ON DELETE CASCADE,
+            model TEXT,
+            prompt_version TEXT,
+            prompt_hash TEXT,
+            final_score REAL,
+            analysis_json TEXT NOT NULL,
+            evaluated_at TEXT,
+            archived_at TEXT NOT NULL
+        )"""
+    )
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS idx_photo_analysis_history_analysis_id "
+        "ON photo_analysis_history (analysis_id, id)"
+    )
 
 
 def ensure_collection_tables(connection: sqlite3.Connection) -> None:

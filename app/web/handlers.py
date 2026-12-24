@@ -41,6 +41,7 @@ from app.db import (
     get_all_collections,
     get_analyses_and_tags_for_export,
     get_analysis_by_id,
+    get_analysis_history,
     get_analysis_row_by_id,
     get_focal_stats,
     get_photo_thumbnail_and_hash,
@@ -309,6 +310,9 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
         if path == "/api/focal-stats":
             return self._handle_get_focal_stats(parsed.query)
 
+        if path.startswith("/api/history/"):
+            return self._handle_get_history(path)
+
         if path.startswith("/api/image/"):
             return self._handle_get_image(path, parsed.query)
 
@@ -415,6 +419,18 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
             collection_id=collection_id,
         )
         self._send_json_ok(data)
+
+    def _handle_get_history(self, path: str) -> None:
+        try:
+            record_id = int(path.rsplit("/", 1)[-1])
+        except ValueError:
+            self._send_json_error(HTTPStatus.BAD_REQUEST, "잘못된 레코드 ID입니다.")
+            return
+        self._send_json_ok({
+            "success": True,
+            "id": record_id,
+            "history": get_analysis_history(self.db_path, record_id),
+        })
 
     def _handle_get_image(self, path: str, query_str: str) -> None:
         try:

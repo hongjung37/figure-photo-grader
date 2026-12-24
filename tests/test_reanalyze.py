@@ -132,6 +132,153 @@ class ReanalyzeFeatureTests(unittest.TestCase):
         self.assertEqual(res["cross_check_opinion"]["score"], 8.7)
         self.assertEqual(res["cross_check_opinion"]["composition_critique"], "중앙 집중형으로 시선 유도가 좋음")
 
+    def test_reanalysis_archives_previous_evaluation(self):
+        from app.db import delete_analyses, get_all_analyses, get_analysis_history
+
+        photo = _make_dummy_photo()
+        record_id = save_analysis(
+            self.db_path, photo, "gemini-2.5-flash-lite", _make_dummy_analysis(score=7.5),
+            prompt_version="v5", prompt_hash="aaaa1111",
+        )
+        self.assertEqual(get_analysis_history(self.db_path, record_id), [])
+        self.assertEqual(get_analysis_by_id(self.db_path, record_id)["history_count"], 0)
+        first_evaluated_at = get_analysis_by_id(self.db_path, record_id)["created_at"]
+
+        second = _make_dummy_analysis(score=8.1)
+        second.lighting_score = 6.5
+        update_analysis(self.db_path, record_id, "gemini-3.0-flash", second, prompt_version="v6", prompt_hash="bbbb2222")
+        res = update_analysis(self.db_path, record_id, "gpt-6-luna", _make_dummy_analysis(score=9.2))
+
+        # The live record holds the newest evaluation and reports two archived ones.
+        self.assertEqual(res["final_score"], 9.2)
+        self.assertEqual(res["history_count"], 2)
+        listed = {it["id"]: it for it in get_all_analyses(self.db_path)}
+        self.assertEqual(listed[record_id]["history_count"], 2)
+
+        # History is newest first and keeps what each replaced evaluation said.
+        history = get_analysis_history(self.db_path, record_id)
+        self.assertEqual([h["final_score"] for h in history], [8.1, 7.5])
+        self.assertEqual([h["model"] for h in history], ["gemini-3.0-flash", "gemini-2.5-flash-lite"])
+        self.assertEqual([h["prompt_version"] for h in history], ["v6", "v5"])
+        self.assertEqual(history[1]["prompt_hash"], "aaaa1111")
+        self.assertEqual(history[1]["evaluated_at"], first_evaluated_at)
+        self.assertEqual(history[0]["lighting_score"], 6.5)
+        self.assertEqual(history[1]["lighting_score"], 8.0)
+        self.assertEqual(history[1]["final_reason"], "우수한 조형 디테일")
+
+        # A cross-check only adds an opinion; it is not a new evaluation.
+        opinion = CrossCheckOpinion(model="gpt-6-luna", score=8.7, reason="보조 의견")
+        update_cross_check_opinion(self.db_path, record_id, opinion)
+        self.assertEqual(len(get_analysis_history(self.db_path, record_id)), 2)
+
+        # Updating a record that does not exist archives nothing.
+        self.assertIsNone(update_analysis(self.db_path, 99999, "gpt-6-luna", _make_dummy_analysis()))
+        self.assertEqual(get_analysis_history(self.db_path, 99999), [])
+
+        # Deleting the photo removes its history too.
+        self.assertEqual(delete_analyses(self.db_path, [record_id]), [record_id])
+        self.assertEqual(get_analysis_history(self.db_path, record_id), [])
+
+    def test_history_is_added_to_database_created_before_the_feature(self):
+        import sqlite3
+        from app.db import get_analysis_history
+        from app.db.connection import reset_ensured_dbs_cache
+
+        record_id = save_analysis(self.db_path, _make_dummy_photo(), "gemini-2.5-flash-lite", _make_dummy_analysis(score=7.0))
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute("DROP TABLE photo_analysis_history")
+        conn.close()
+        reset_ensured_dbs_cache()
+
+        self.assertEqual(get_analysis_history(self.db_path, record_id), [])
+        res = update_analysis(self.db_path, record_id, "gemini-3.0-flash", _make_dummy_analysis(score=8.0))
+        self.assertEqual(res["history_count"], 1)
+        self.assertEqual(get_analysis_history(self.db_path, record_id)[0]["final_score"], 7.0)
+
+    def test_api_history_endpoint(self):
+        record_id = save_analysis(self.db_path, _make_dummy_photo(), "gemini-2.5-flash-lite", _make_dummy_analysis(score=7.5))
+        update_analysis(self.db_path, record_id, "gemini-3.0-flash", _make_dummy_analysis(score=8.4))
+
+        prev_db = DashboardRequestHandler.db_path
+        DashboardRequestHandler.db_path = self.db_path
+        server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), DashboardRequestHandler)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/history/{record_id}") as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+            self.assertTrue(payload["success"])
+            self.assertEqual(payload["id"], record_id)
+            self.assertEqual([h["final_score"] for h in payload["history"]], [7.5])
+            self.assertEqual(payload["history"][0]["model"], "gemini-2.5-flash-lite")
+
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/history/424242") as resp:
+                self.assertEqual(json.loads(resp.read().decode("utf-8"))["history"], [])
+
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/api/history/not-a-number")
+            self.assertEqual(ctx.exception.code, 400)
+        finally:
+            server.shutdown()
+            server.server_close()
+            DashboardRequestHandler.db_path = prev_db
+
+    def test_history_section_rendering(self):
+        import shutil
+        import subprocess
+
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node binary not found on system")
+        harness = r"""
+const fs = require('fs'); const vm = require('vm');
+const ctx = { window: {}, console };
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), ctx);
+const w = ctx.window;
+const item = { id: 7, model: 'gpt-6-luna', prompt_version: 'v6', created_at: '2026-12-24T04:00:00+00:00',
+  final_score: 9.2, composition_score: 9, lighting_score: 9, color_score: 9, technique_score: 9.5,
+  final_reason: '<b>현재</b>', history_count: 2 };
+const history = [
+  { model: 'gemini-3.0-flash', prompt_version: 'v6', evaluated_at: '2026-12-01T04:00:00+00:00', final_score: 8.1,
+    composition_score: 8, lighting_score: 6.5, color_score: 8, technique_score: 8, final_reason: '"><script>x</script>' },
+  { model: 'gemini-2.5-flash-lite', prompt_version: null, evaluated_at: null, final_score: 8.4,
+    composition_score: null, lighting_score: 8, color_score: 8, technique_score: 8, final_reason: '' },
+];
+const rows = w.buildAnalysisHistoryRows(item, history);
+console.log(JSON.stringify({
+  none: w.renderAnalysisHistorySection({ id: 7, history_count: 0 }),
+  section: w.renderAnalysisHistorySection(item),
+  rows,
+}));
+"""
+        proc = subprocess.run(
+            [node_bin, "-e", harness, str(PROJECT_ROOT / "static" / "js" / "analysis_history.js")],
+            capture_output=True, text=True, encoding="utf-8",
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        out = json.loads(proc.stdout)
+        self.assertEqual(out["none"], "")
+        self.assertIn("이전 평가 2건", out["section"])
+        self.assertIn("onAnalysisHistoryToggle(this, 7)", out["section"])
+
+        rows = out["rows"]
+        self.assertEqual(rows.count("<tr"), 3)
+        self.assertEqual(rows.count("현재</span>"), 1)
+        # Deltas compare each evaluation with the one before it: 9.2 vs 8.1, then 8.1 vs 8.4.
+        self.assertIn('is-up">+1.1<', rows)
+        self.assertIn('is-down">-0.3<', rows)
+        self.assertEqual(rows.count("ed-history-delta"), 2)
+        self.assertNotIn("<script>x", rows)
+        self.assertNotIn("<b>현재</b>", rows)
+
+        index_html = (PROJECT_ROOT / "templates" / "index.html").read_text(encoding="utf-8")
+        detail_js = (PROJECT_ROOT / "static" / "js" / "detail_modal.js").read_text(encoding="utf-8")
+        self.assertIn("/static/js/analysis_history.js", index_html)
+        self.assertIn("/static/css/history.css", index_html)
+        self.assertIn("historySectionFn(item)", detail_js)
+
     def test_api_reanalyze_http_endpoints(self):
         photo = _make_dummy_photo()
         base_analysis = _make_dummy_analysis(score=7.0)
