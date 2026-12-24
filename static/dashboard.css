@@ -1,3 +1,5 @@
+/* Legacy base styles wrapped in @layer legacy so unlayered editorial.css cleanly overrides them. */
+@layer legacy {
 :root {
   color-scheme: light;
   --ink: #17233b;
@@ -1272,7 +1274,7 @@ body.darkroom .best-ratio-badge {
   transition: height 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.15s;
 }
 .score-dist-bar.user-overlay-bar {
-  background: linear-gradient(180deg, #818cf8 0%, #4f46e5 100%) !important;
+  background: linear-gradient(180deg, #818cf8 0%, #4f46e5 100%);
   opacity: 0.9;
 }
 .score-dist-label {
@@ -2094,8 +2096,8 @@ body.darkroom .timeline-chart-svg {
 /* --- Prompt Test / Statistical Exclusion Styles --- */
 .card.card-excluded {
   opacity: 0.72;
-  border-style: dashed !important;
-  border-color: #fca5a5 !important;
+  border-style: dashed;
+  border-color: #fca5a5;
   background: rgba(254, 242, 242, 0.4);
 }
 .card.card-excluded:hover {
@@ -2272,4 +2274,5 @@ body.darkroom .usage-sync-btn {
 body.darkroom .usage-sync-btn:hover {
   background: rgba(99, 102, 241, 0.28);
   color: #e0e7ff;
+}
 }
