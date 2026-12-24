@@ -1,0 +1,102 @@
+/* --- Evaluation History (detail modal) --- */
+.ed-history {
+  margin-top: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 0.8rem;
+  color: var(--ink-body);
+}
+
+.ed-history > summary {
+  cursor: pointer;
+  padding: 8px 12px;
+  font-weight: 700;
+  color: var(--ink);
+  user-select: none;
+}
+
+.ed-history-count {
+  margin-left: 6px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.ed-history-body {
+  padding: 0 12px 10px;
+  color: var(--muted);
+}
+
+.ed-history-scroll {
+  overflow-x: auto;
+}
+
+.ed-history-table {
+  width: 100%;
+  border-collapse: collapse;
+  white-space: nowrap;
+  color: var(--ink-body);
+}
+
+.ed-history-table th {
+  padding: 6px 8px;
+  font-size: 0.71rem;
+  font-weight: 600;
+  color: var(--subtle);
+  text-align: left;
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.ed-history-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ed-history-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.ed-history-table tr.is-current td {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.ed-history-table .ed-history-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ed-history-tag {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent-soft-strong);
+  color: var(--ink);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.ed-history-delta {
+  margin-left: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.ed-history-delta.is-up {
+  color: var(--pos);
+}
+
+.ed-history-delta.is-down {
+  color: var(--neg);
+}
+
+.ed-history-delta.is-flat {
+  color: var(--subtle);
+  font-weight: 500;
+}
+
+.ed-history-note {
+  margin-top: 8px;
+  font-size: 0.72rem;
+  color: var(--subtle);
+}

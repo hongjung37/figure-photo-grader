@@ -7,6 +7,7 @@ import io
 import math
 from dataclasses import dataclass
 from datetime import datetime
+from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -201,19 +202,27 @@ def list_stored_original_hashes(db_path: str | Path) -> set[str]:
     return hashes
 
 
+@lru_cache(maxsize=4)
+def _local_photo_dirs(project_root: Path) -> tuple[Path, ...]:
+    """Resolved directories that may hold project-local photos, in lookup order."""
+    return (
+        (project_root / "test_photo").resolve(),
+        project_root.resolve(),
+        (project_root / "outputs").resolve(),
+    )
+
+
 def find_local_photo_path(filename: str, expected_sha256: str | None = None) -> Path | None:
     """Find a project-local photo without depending on the process working directory."""
     safe_name = Path(str(filename).replace("\\", "/")).name
     if not safe_name or safe_name in {".", ".."}:
         return None
-    allowed_dirs = [
-        (PROJECT_ROOT / "test_photo").resolve(),
-        PROJECT_ROOT.resolve(),
-        (PROJECT_ROOT / "outputs").resolve(),
-    ]
-    for base in allowed_dirs:
-        candidate = (base / safe_name).resolve()
+    for base in _local_photo_dirs(PROJECT_ROOT):
         try:
+            # Resolving a path is slow on Windows, so only do it for names that exist.
+            if not (base / safe_name).is_file():
+                continue
+            candidate = (base / safe_name).resolve()
             if candidate.is_relative_to(base) and candidate.is_file():
                 if expected_sha256 and get_file_sha256(candidate) != expected_sha256:
                     continue

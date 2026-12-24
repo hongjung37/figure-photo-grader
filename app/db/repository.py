@@ -12,6 +12,7 @@ from typing import Any
 
 from app.db.connection import (
     ensure_db_columns,
+    ensure_history_table,
     ensure_tag_tables,
     get_db_connection,
     sync_analysis_tags,
@@ -161,8 +162,13 @@ def find_existing_analysis(db_path: Path, sha256: str, model: str | None = None)
         return None
 
 
-def get_all_analyses(db_path: Path, max_hamming_dist: int = 15) -> list[dict]:
-    """Retrieve all photo analysis records with tags and group into burst clusters."""
+def get_all_analyses(db_path: Path, max_hamming_dist: int = 15, *, for_stats: bool = False) -> list[dict]:
+    """Retrieve all photo analysis records with tags and group into burst clusters.
+
+    With for_stats=True the burst clustering and the original-file lookup are skipped:
+    the records then carry no burst fields and report has_original=False, which is all
+    the aggregate statistics need.
+    """
     if not db_path.is_file():
         return []
     ensure_db_columns(db_path)
@@ -199,6 +205,8 @@ def get_all_analyses(db_path: Path, max_hamming_dist: int = 15) -> list[dict]:
         except sqlite3.OperationalError:
             pass
 
+        history_counts = _load_history_counts(conn)
+
         missing_dhash_ids = [int(r["id"]) for r in rows if r["dhash"] is None]
         dhash_overrides: dict[int, int] = {}
         if missing_dhash_ids:
@@ -224,7 +232,7 @@ def get_all_analyses(db_path: Path, max_hamming_dist: int = 15) -> list[dict]:
                         except Exception:
                             pass
 
-    stored_hashes = list_stored_original_hashes(db_path)
+    stored_hashes = None if for_stats else list_stored_original_hashes(db_path)
     results = []
     for row in rows:
         aid = int(row["id"])
@@ -233,11 +241,14 @@ def get_all_analyses(db_path: Path, max_hamming_dist: int = 15) -> list[dict]:
             tags_by_id.get(aid),
             dhash_override=dhash_overrides.get(aid),
             collection_ids=collections_by_id.get(aid, []),
-            db_path=db_path,
+            db_path=None if for_stats else db_path,
             stored_original_hashes=stored_hashes,
+            history_count=history_counts.get(aid, 0),
         )
         if formatted:
             results.append(formatted)
+    if for_stats:
+        return results
     from app.services.burst_detector import cluster_burst_groups
     return cluster_burst_groups(results, max_hamming_dist=max_hamming_dist)
 
@@ -370,6 +381,7 @@ def _format_analysis_row(
     collection_ids: list[int] | None = None,
     db_path: Path | None = None,
     stored_original_hashes: set[str] | None = None,
+    history_count: int = 0,
 ) -> dict[str, Any] | None:
     """Format a raw database row into the standardized analysis record dictionary."""
     aid = int(row["id"])
@@ -501,6 +513,7 @@ def _format_analysis_row(
         "color_sig": color_sig_val,
         "is_excluded": bool(row["is_excluded"]) if "is_excluded" in row.keys() and row["is_excluded"] is not None else False,
         "collection_ids": list(collection_ids) if collection_ids is not None else [],
+        "history_count": int(history_count),
     }
 
 
@@ -526,6 +539,7 @@ def get_analysis_by_id(db_path: Path, record_id: int) -> dict[str, Any] | None:
             collection_ids = [int(r["collection_id"]) for r in col_rows]
         except sqlite3.OperationalError:
             collection_ids = []
+        history_count = _load_history_counts(conn, record_id).get(record_id, 0)
 
     tags_dict: dict[str, list[str]] = {}
     for r in tag_rows:
@@ -533,7 +547,129 @@ def get_analysis_by_id(db_path: Path, record_id: int) -> dict[str, Any] | None:
         tag = str(r["tag"])
         tags_dict.setdefault(ckey, []).append(tag)
 
-    return _format_analysis_row(row, tags_dict, collection_ids=collection_ids, db_path=Path(db_path))
+    return _format_analysis_row(
+        row,
+        tags_dict,
+        collection_ids=collection_ids,
+        db_path=Path(db_path),
+        history_count=history_count,
+    )
+
+
+def _load_history_counts(conn: sqlite3.Connection, record_id: int | None = None) -> dict[int, int]:
+    """Return {analysis_id: number of archived evaluations}, for one record or for all."""
+    try:
+        if record_id is None:
+            rows = conn.execute(
+                "SELECT analysis_id, COUNT(*) FROM photo_analysis_history GROUP BY analysis_id"
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT analysis_id, COUNT(*) FROM photo_analysis_history WHERE analysis_id = ? GROUP BY analysis_id",
+                (record_id,),
+            ).fetchall()
+    except sqlite3.OperationalError:
+        return {}
+    return {int(r[0]): int(r[1]) for r in rows}
+
+
+def _archive_current_analysis(connection: sqlite3.Connection, record_id: int, archived_at: str) -> None:
+    """Copy the evaluation a re-analysis is about to overwrite into the history table."""
+    row = connection.execute(
+        "SELECT model, prompt_version, prompt_hash, analysis_json, created_at FROM photo_analyses WHERE id = ?",
+        (record_id,),
+    ).fetchone()
+    if not row or not row[3]:
+        return
+    try:
+        final_score = float(json.loads(row[3]).get("final_score"))
+    except (TypeError, ValueError, AttributeError):
+        final_score = None
+    connection.execute(
+        """INSERT INTO photo_analysis_history (
+            analysis_id, model, prompt_version, prompt_hash, final_score,
+            analysis_json, evaluated_at, archived_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+        (record_id, row[0], row[1], row[2], final_score, row[3], row[4], archived_at),
+    )
+
+
+_HISTORY_SCORE_KEYS = ("composition_score", "lighting_score", "color_score", "technique_score")
+
+
+def _format_evaluation(
+    model: str | None,
+    prompt_version: str | None,
+    prompt_hash: str | None,
+    analysis_json: str,
+    evaluated_at: str | None,
+) -> dict[str, Any]:
+    """Format one stored evaluation, current or archived, for the history view."""
+    try:
+        data = json.loads(analysis_json)
+    except (TypeError, ValueError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    entry: dict[str, Any] = {
+        "model": model,
+        "prompt_version": prompt_version,
+        "prompt_hash": prompt_hash,
+        "evaluated_at": evaluated_at,
+        "analysis_mode": data.get("analysis_mode"),
+        "figure_category": data.get("figure_category"),
+        "focus_status": data.get("focus_status"),
+        "final_reason": data.get("final_reason", ""),
+    }
+    for key in ("final_score", *_HISTORY_SCORE_KEYS):
+        try:
+            entry[key] = float(data[key])
+        except (KeyError, TypeError, ValueError):
+            entry[key] = None
+    return entry
+
+
+def get_analysis_history(db_path: Path | str, record_id: int) -> list[dict[str, Any]]:
+    """Return the evaluations that re-analysis replaced for one photo, newest first."""
+    return get_analysis_evaluations(db_path, record_id)["history"]
+
+
+def get_analysis_evaluations(db_path: Path | str, record_id: int) -> dict[str, Any]:
+    """Return {"current": evaluation or None, "history": replaced evaluations, newest first}.
+
+    Both parts come from one database snapshot, so they always fit together.
+    """
+    database = Path(db_path)
+    if not database.is_file():
+        return {"current": None, "history": []}
+    ensure_db_columns(database)
+    with closing(get_db_connection(database)) as conn:
+        try:
+            conn.execute("BEGIN")
+            current_row = conn.execute(
+                "SELECT model, prompt_version, prompt_hash, analysis_json, created_at FROM photo_analyses WHERE id = ?",
+                (record_id,),
+            ).fetchone()
+            rows = conn.execute(
+                """SELECT id, model, prompt_version, prompt_hash, final_score,
+                          analysis_json, evaluated_at, archived_at
+                   FROM photo_analysis_history WHERE analysis_id = ? ORDER BY id DESC""",
+                (record_id,),
+            ).fetchall()
+        except sqlite3.OperationalError:
+            return {"current": None, "history": []}
+
+    history: list[dict[str, Any]] = []
+    for hid, model, prompt_version, prompt_hash, final_score, analysis_json, evaluated_at, archived_at in rows:
+        entry = _format_evaluation(model, prompt_version, prompt_hash, analysis_json, evaluated_at)
+        entry["id"] = int(hid)
+        entry["archived_at"] = archived_at
+        entry["final_score"] = float(final_score) if final_score is not None else None
+        history.append(entry)
+    return {
+        "current": _format_evaluation(*current_row) if current_row else None,
+        "history": history,
+    }
 
 
 def update_analysis(
@@ -544,7 +680,10 @@ def update_analysis(
     prompt_version: str | None = None,
     prompt_hash: str | None = None,
 ) -> dict[str, Any] | None:
-    """Update model and complete analysis JSON for an existing record, re-syncing tags."""
+    """Update model and complete analysis JSON for an existing record, re-syncing tags.
+
+    Returns None without writing anything when the record does not exist.
+    """
     from app.prompts.grader_prompts import get_grader_prompt_meta
 
     mode = getattr(analysis, "analysis_mode", "full") or "full"
@@ -557,10 +696,17 @@ def update_analysis(
     now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
     with closing(get_db_connection(database)) as connection, connection:
         connection.execute("PRAGMA foreign_keys = ON")
-        connection.execute(
+        ensure_history_table(connection)
+        # Take the write lock before reading, so a concurrent re-analysis cannot replace
+        # the evaluation between the archive copy and the UPDATE.
+        connection.execute("BEGIN IMMEDIATE")
+        _archive_current_analysis(connection, record_id, now_iso)
+        cursor = connection.execute(
             "UPDATE photo_analyses SET model = ?, analysis_json = ?, created_at = ?, prompt_version = ?, prompt_hash = ? WHERE id = ?",
             (model, analysis.model_dump_json(), now_iso, eff_prompt_version, eff_prompt_hash, record_id),
         )
+        if cursor.rowcount == 0:
+            return None
         sync_analysis_tags(connection, record_id, analysis.aesthetic_tags)
     return get_analysis_by_id(database, record_id)
 
@@ -570,12 +716,16 @@ def update_cross_check_opinion(
     record_id: int,
     cross_check: CrossCheckOpinion,
 ) -> dict[str, Any] | None:
-    """Update only the cross_check_opinion inside analysis_json without modifying base evaluation."""
+    """Update only the cross_check_opinion inside analysis_json without modifying base evaluation.
+
+    created_at is left alone: it records when the base evaluation was made.
+    """
     database = Path(db_path).expanduser()
     ensure_db_columns(database)
-    now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
     with closing(get_db_connection(database)) as connection, connection:
         connection.execute("PRAGMA foreign_keys = ON")
+        # Lock before reading, so this cannot write a stale evaluation over a concurrent re-analysis.
+        connection.execute("BEGIN IMMEDIATE")
         row = connection.execute(
             "SELECT analysis_json FROM photo_analyses WHERE id = ?", (record_id,)
         ).fetchone()
@@ -587,8 +737,8 @@ def update_cross_check_opinion(
             data = {}
         data["cross_check_opinion"] = cross_check.model_dump()
         connection.execute(
-            "UPDATE photo_analyses SET analysis_json = ?, created_at = ? WHERE id = ?",
-            (json.dumps(data, ensure_ascii=False), now_iso, record_id),
+            "UPDATE photo_analyses SET analysis_json = ? WHERE id = ?",
+            (json.dumps(data, ensure_ascii=False), record_id),
         )
     return get_analysis_by_id(database, record_id)
 
@@ -688,7 +838,7 @@ def get_tag_stats(
 ) -> dict:
     """Aggregate statistics by aesthetic tag, including AI scores and user ratings, optionally scoped by date and collection."""
     ensure_db_columns(db_path)
-    all_analyses = get_all_analyses(db_path)
+    all_analyses = get_all_analyses(db_path, for_stats=True)
     analyses = filter_analyses_by_collection(all_analyses, collection_id=collection_id)
     analyses = filter_analyses_by_date(analyses, date_basis=date_basis, date_from=date_from, date_to=date_to)
 
@@ -845,7 +995,7 @@ def get_focal_stats(
 ) -> dict[str, Any]:
     """Aggregate statistics, strengths, and weaknesses by focal length band and exact mm, optionally scoped by date and collection."""
     ensure_db_columns(db_path)
-    all_analyses = get_all_analyses(db_path)
+    all_analyses = get_all_analyses(db_path, for_stats=True)
     analyses = filter_analyses_by_collection(all_analyses, collection_id=collection_id)
     analyses = filter_analyses_by_date(analyses, date_basis=date_basis, date_from=date_from, date_to=date_to)
 
@@ -1131,6 +1281,10 @@ def delete_analyses(db_path: Path, record_ids: list[int]) -> list[int]:
             conn.execute(f"DELETE FROM photo_analysis_tags WHERE analysis_id IN ({placeholders})", chunk)
             try:
                 conn.execute(f"DELETE FROM photo_collection_items WHERE analysis_id IN ({placeholders})", chunk)
+            except sqlite3.OperationalError:
+                pass
+            try:
+                conn.execute(f"DELETE FROM photo_analysis_history WHERE analysis_id IN ({placeholders})", chunk)
             except sqlite3.OperationalError:
                 pass
             conn.execute(f"DELETE FROM photo_analyses WHERE id IN ({placeholders})", chunk)

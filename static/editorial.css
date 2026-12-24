@@ -1630,6 +1630,11 @@ body.darkroom .modal-nav-btn {
   gap: 36px;
 }
 
+/* Let columns shrink below their content, so wide tables scroll inside instead of stretching the grid. */
+.modal-grid > * {
+  min-width: 0;
+}
+
 .zoom-wrap {
   border-radius: 0;
   background: var(--surface);

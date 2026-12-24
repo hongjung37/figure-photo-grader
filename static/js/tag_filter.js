@@ -199,7 +199,7 @@ function populateTagSelectorAndQuickTags() {
         optHtml += `<optgroup label="${cname}">`;
         Array.from(tagSet).sort().forEach(t => {
           const cnt = tagFreq[t] || 0;
-          optHtml += `<option value="${t}">${t} (${cnt}장)</option>`;
+          optHtml += `<option value="${escapeHtml(t)}">${escapeHtml(t)} (${cnt}장)</option>`;
         });
         optHtml += `</optgroup>`;
       }
@@ -212,10 +212,10 @@ function populateTagSelectorAndQuickTags() {
     const sortedTags = Object.entries(tagFreq).sort((a, b) => b[1] - a[1]).slice(0, 8);
     quickContainer.innerHTML = sortedTags.map(([t, cnt]) => `
       <button class="filter-btn quick-tag-btn ${selectedTags.has(t) ? 'active' : ''}" 
-              data-tag="${t}" 
+              data-tag="${escapeHtml(t)}" 
               style="padding:3px 9px;font-size:0.75rem;" 
-              onclick="toggleTagFilter('${t.replace(/'/g, "\\'")}')">
-        #${t} <small style="opacity:0.75;">(${cnt})</small>
+              onclick="toggleTagFilter(this.dataset.tag)">
+        #${escapeHtml(t)} <small style="opacity:0.75;">(${cnt})</small>
       </button>
     `).join('');
   }

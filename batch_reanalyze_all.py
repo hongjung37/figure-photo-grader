@@ -121,7 +121,11 @@ def main() -> None:
             return None
 
         # Save to database
-        update_analysis(DB_PATH, record_id, resolved_model, new_analysis)
+        if update_analysis(DB_PATH, record_id, resolved_model, new_analysis) is None:
+            with progress_lock:
+                completed_count += 1
+                print(f"[{completed_count}/{total}] ID {record_id} ({filename}): 레코드가 삭제되어 저장하지 못함")
+            return None
 
         new_score = float(new_analysis.final_score)
         new_cat = new_analysis.figure_category

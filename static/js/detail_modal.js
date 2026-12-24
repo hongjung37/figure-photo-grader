@@ -200,6 +200,7 @@ function openDetailModal(id) {
   const scoreBoxFn = typeof renderScoreComparisonBox === 'function' ? renderScoreComparisonBox : (window.renderScoreComparisonBox || (() => ''));
   const lrAdviceFn = typeof renderLrAdviceContent === 'function' ? renderLrAdviceContent : (window.renderLrAdviceContent || (() => ''));
   const reanalyzePanelFn = typeof renderReanalyzePanel === 'function' ? renderReanalyzePanel : (window.renderReanalyzePanel || (() => ''));
+  const historySectionFn = typeof renderAnalysisHistorySection === 'function' ? renderAnalysisHistorySection : (window.renderAnalysisHistorySection || (() => ''));
 
   const fmtModel = (m) => (window.ModelSettings && m) ? window.ModelSettings.formatBadge(m) : (m || '-');
   const isFastItem = (typeof isFastAnalysisItem === 'function')
@@ -322,6 +323,7 @@ function openDetailModal(id) {
         <div><b>분석 모델:</b> <strong style="color:var(--text);">${_escapeDetailHtml(fmtModel(item.model))}</strong> <small>(${_escapeDetailHtml(item.model)})</small>${item.prompt_version ? ` · <b>프롬프트:</b> ${_escapeDetailHtml(item.prompt_version)}${item.prompt_hash ? ` <small style="font-family:monospace;">(${_escapeDetailHtml(item.prompt_hash)})</small>` : ''}` : ''} · <b>분석시각:</b> ${_escapeDetailHtml(item.created_at)}</div>
         ${renderExifSummary(item.exif, item.detected_camera_settings)}
       </div>
+      ${historySectionFn(item)}
 
       <div style="display:flex;gap:8px;margin-top:14px;margin-bottom:12px;flex-wrap:wrap;justify-content:space-between;align-items:center;">
         <div style="display:flex;gap:8px;flex-wrap:wrap;">

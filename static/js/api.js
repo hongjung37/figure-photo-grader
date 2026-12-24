@@ -167,6 +167,12 @@ const API = {
     return await res.json();
   },
 
+  async fetchAnalysisHistory(id) {
+    const res = await fetch(`/api/history/${id}?_t=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`평가 이력 조회 오류: ${res.status}`);
+    return await res.json();
+  },
+
   async updateStatus(id, status) {
     const res = await fetch('/api/update-status', {
       method: 'POST',
