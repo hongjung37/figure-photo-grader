@@ -74,6 +74,33 @@ class DashboardModularizationTests(unittest.TestCase):
         burst_totals = [it["burst_total"] for it in clustered]
         self.assertNotIn(3, burst_totals)
 
+    def test_burst_clustering_matches_pairwise_rule_around_distance_limits(self):
+        def photo(pid, filename, bits):
+            return {"id": pid, "filename": filename, "dhash": (1 << bits) - 1, "final_score": 8.0 - pid * 0.1}
+
+        def grouped(items, max_dist):
+            clustered = burst_clustering.cluster_burst_groups([dict(it) for it in items], max_hamming_dist=max_dist)
+            return {it["id"]: it["burst_group_id"] for it in clustered}
+
+        # Distance 18 > base 15, but consecutive filenames add a +3 bonus: still one burst.
+        bonus_pair = [photo(1, "IMG_0100.jpg", 0), photo(2, "IMG_0101.jpg", 18)]
+        self.assertTrue(burst_clustering.are_burst_pair(*bonus_pair, base_max_dist=15))
+        groups = grouped(bonus_pair, 15)
+        self.assertIsNotNone(groups[1])
+        self.assertEqual(groups[1], groups[2])
+
+        # Distance 22 is beyond the bonus cap of 21: never a burst at base 15.
+        far_pair = [photo(1, "IMG_0100.jpg", 0), photo(2, "IMG_0101.jpg", 22)]
+        self.assertFalse(burst_clustering.are_burst_pair(*far_pair, base_max_dist=15))
+        self.assertEqual(grouped(far_pair, 15), {1: None, 2: None})
+
+        # A user-raised base threshold above the bonus cap must still be honoured.
+        wide_pair = [photo(1, "A.jpg", 0), photo(2, "B.jpg", 25)]
+        self.assertTrue(burst_clustering.are_burst_pair(*wide_pair, base_max_dist=30))
+        groups = grouped(wide_pair, 30)
+        self.assertIsNotNone(groups[1])
+        self.assertEqual(groups[1], groups[2])
+
     def test_darkroom_theme_and_static_files(self):
         css_path = PROJECT_ROOT / "static/dashboard.css"
         js_path = PROJECT_ROOT / "static/dashboard.js"

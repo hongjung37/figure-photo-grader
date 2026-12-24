@@ -161,8 +161,13 @@ def find_existing_analysis(db_path: Path, sha256: str, model: str | None = None)
         return None
 
 
-def get_all_analyses(db_path: Path, max_hamming_dist: int = 15) -> list[dict]:
-    """Retrieve all photo analysis records with tags and group into burst clusters."""
+def get_all_analyses(db_path: Path, max_hamming_dist: int = 15, *, for_stats: bool = False) -> list[dict]:
+    """Retrieve all photo analysis records with tags and group into burst clusters.
+
+    With for_stats=True the burst clustering and the original-file lookup are skipped:
+    the records then carry no burst fields and report has_original=False, which is all
+    the aggregate statistics need.
+    """
     if not db_path.is_file():
         return []
     ensure_db_columns(db_path)
@@ -224,7 +229,7 @@ def get_all_analyses(db_path: Path, max_hamming_dist: int = 15) -> list[dict]:
                         except Exception:
                             pass
 
-    stored_hashes = list_stored_original_hashes(db_path)
+    stored_hashes = None if for_stats else list_stored_original_hashes(db_path)
     results = []
     for row in rows:
         aid = int(row["id"])
@@ -233,11 +238,13 @@ def get_all_analyses(db_path: Path, max_hamming_dist: int = 15) -> list[dict]:
             tags_by_id.get(aid),
             dhash_override=dhash_overrides.get(aid),
             collection_ids=collections_by_id.get(aid, []),
-            db_path=db_path,
+            db_path=None if for_stats else db_path,
             stored_original_hashes=stored_hashes,
         )
         if formatted:
             results.append(formatted)
+    if for_stats:
+        return results
     from app.services.burst_detector import cluster_burst_groups
     return cluster_burst_groups(results, max_hamming_dist=max_hamming_dist)
 
@@ -688,7 +695,7 @@ def get_tag_stats(
 ) -> dict:
     """Aggregate statistics by aesthetic tag, including AI scores and user ratings, optionally scoped by date and collection."""
     ensure_db_columns(db_path)
-    all_analyses = get_all_analyses(db_path)
+    all_analyses = get_all_analyses(db_path, for_stats=True)
     analyses = filter_analyses_by_collection(all_analyses, collection_id=collection_id)
     analyses = filter_analyses_by_date(analyses, date_basis=date_basis, date_from=date_from, date_to=date_to)
 
@@ -845,7 +852,7 @@ def get_focal_stats(
 ) -> dict[str, Any]:
     """Aggregate statistics, strengths, and weaknesses by focal length band and exact mm, optionally scoped by date and collection."""
     ensure_db_columns(db_path)
-    all_analyses = get_all_analyses(db_path)
+    all_analyses = get_all_analyses(db_path, for_stats=True)
     analyses = filter_analyses_by_collection(all_analyses, collection_id=collection_id)
     analyses = filter_analyses_by_date(analyses, date_basis=date_basis, date_from=date_from, date_to=date_to)
 

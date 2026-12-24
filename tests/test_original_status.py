@@ -133,6 +133,23 @@ class TestOriginalStatusAndServing(unittest.TestCase):
             self.assertFalse(single_thumb["has_original"])
             self.assertEqual(single_thumb["original_source"], "thumbnail")
 
+    def test_stats_skip_burst_clustering_and_original_lookup(self) -> None:
+        from app.db.repository import get_focal_stats, get_tag_stats
+
+        with mock.patch("app.services.burst_detector.cluster_burst_groups", side_effect=lambda items, **_: items) as cluster:
+            with mock.patch("app.db.repository.find_local_photo_path", side_effect=self._fake_find_local) as find_local:
+                tag_stats = get_tag_stats(self.db_path)
+                focal_stats = get_focal_stats(self.db_path)
+                cluster.assert_not_called()
+                find_local.assert_not_called()
+
+                get_all_analyses(self.db_path)
+                cluster.assert_called_once()
+                self.assertTrue(find_local.called)
+
+        self.assertEqual(tag_stats["total_photos"], 3)
+        self.assertEqual(focal_stats["total_photos"], 3)
+
     def test_image_endpoint_serves_local_original_and_sets_source_header(self) -> None:
         prev_db = DashboardRequestHandler.db_path
         DashboardRequestHandler.db_path = self.db_path

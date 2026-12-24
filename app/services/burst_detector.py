@@ -115,33 +115,82 @@ def _parse_focal_length(item: dict) -> float | None:
     return None
 
 
-def are_burst_pair(
-    item1: dict,
-    item2: dict,
+_TRAILING_NUM_RE = re.compile(r"(\d+)$")
+
+# A pair can only be a burst when its Hamming distance is within the base threshold,
+# or within the bonus-extended threshold, which is capped at this value.
+_MAX_BONUS_DIST = 21
+
+
+class _BurstFeatures:
+    """Per-photo values used by the pairwise burst test, computed once per photo
+    instead of once per pair (clustering compares every photo with every other)."""
+
+    __slots__ = (
+        "sha256", "dhash", "has_filename", "base", "seq_prefix", "seq_num", "has_seq",
+        "width", "height", "time", "focal", "color_sig", "category",
+    )
+
+    def __init__(self, item: dict) -> None:
+        self.sha256 = item.get("sha256")
+        self.dhash = item.get("dhash")
+        filename = item.get("filename", "")
+        self.has_filename = bool(filename)
+        self.base = _extract_filename_base(filename) if filename else None
+        self.has_seq = False
+        self.seq_prefix = None
+        self.seq_num = None
+        if self.base is not None:
+            m = _TRAILING_NUM_RE.search(self.base)
+            if m:
+                self.has_seq = True
+                self.seq_prefix = self.base[: m.start()]
+                try:
+                    self.seq_num = int(m.group(1))
+                except ValueError:
+                    self.seq_num = None
+        self.width = item.get("width")
+        self.height = item.get("height")
+        self.time = parse_photo_time(item)
+        self.focal = _parse_focal_length(item)
+        self.color_sig = item.get("color_sig")
+        self.category = item.get("figure_category")
+
+
+def _features_sequential(f1: _BurstFeatures, f2: _BurstFeatures) -> bool:
+    """Feature-based equivalent of are_filenames_sequential."""
+    if not f1.has_filename or not f2.has_filename:
+        return False
+    if f1.base == f2.base:
+        return True
+    if f1.has_seq and f2.has_seq and f1.seq_prefix == f2.seq_prefix:
+        if f1.seq_num is not None and f2.seq_num is not None:
+            return abs(f1.seq_num - f2.seq_num) <= 1
+    return False
+
+
+def _features_burst_pair(
+    f1: _BurstFeatures,
+    f2: _BurstFeatures,
     base_max_dist: int = 15,
     time_window_sec: int = 180,
     max_session_gap_sec: int = 600,
 ) -> bool:
-    """Determine if two photos belong to the same burst sequence using a hybrid
-    perceptual hash, orientation/color signature, filename sequentiality, and EXIF capture metadata model.
-    """
-    sha1 = item1.get("sha256")
-    sha2 = item2.get("sha256")
+    sha1 = f1.sha256
+    sha2 = f2.sha256
     if sha1 and sha2 and sha1 == sha2:
         return False
 
-    h1 = item1.get("dhash")
-    h2 = item2.get("dhash")
+    h1 = f1.dhash
+    h2 = f2.dhash
     if h1 is None or h2 is None:
         return False
 
-    fn1 = item1.get("filename", "")
-    fn2 = item2.get("filename", "")
-    copy_var = _is_copy_variant(fn1, fn2)
+    copy_var = f1.has_filename and f2.has_filename and f1.base == f2.base
 
     # Supplement 3-A: Orientation & Aspect Ratio veto
-    w1, h_1 = item1.get("width"), item1.get("height")
-    w2, h_2 = item2.get("width"), item2.get("height")
+    w1, h_1 = f1.width, f1.height
+    w2, h_2 = f2.width, f2.height
     if w1 and h_1 and w2 and h_2 and w1 > 0 and h_1 > 0 and w2 > 0 and h_2 > 0:
         if (w1 > h_1 * 1.05 and h_2 > w2 * 1.05) or (h_1 > w1 * 1.05 and w2 > h_2 * 1.05):
             return False
@@ -151,12 +200,21 @@ def are_burst_pair(
                 return False
 
     # Supplement 2-A: Same camera prefix with large shutter sequence gap veto
-    if not copy_var and _has_large_camera_seq_gap(fn1, fn2, max_gap=10):
+    if (
+        not copy_var
+        and f1.has_seq
+        and f2.has_seq
+        and f1.seq_prefix
+        and f1.seq_prefix == f2.seq_prefix
+        and f1.seq_num is not None
+        and f2.seq_num is not None
+        and abs(f1.seq_num - f2.seq_num) > 10
+    ):
         return False
 
     # Supplement 2-B: EXIF capture time & Focal Length separation veto
-    t1 = parse_photo_time(item1)
-    t2 = parse_photo_time(item2)
+    t1 = f1.time
+    t2 = f2.time
     time_prox = False
     if t1 and t2:
         try:
@@ -167,15 +225,15 @@ def are_burst_pair(
         except Exception:
             pass
 
-    fl1 = _parse_focal_length(item1)
-    fl2 = _parse_focal_length(item2)
+    fl1 = f1.focal
+    fl2 = f2.focal
     if fl1 and fl2 and not copy_var:
         if abs(fl1 - fl2) >= 5.0 and abs(fl1 - fl2) / max(fl1, fl2) > 0.20:
             return False
 
     # Supplement 3-B: 2-zone RGB Color Signature veto (center subject + full frame)
-    sig1 = item1.get("color_sig")
-    sig2 = item2.get("color_sig")
+    sig1 = f1.color_sig
+    sig2 = f2.color_sig
     if sig1 is not None and sig2 is not None:
         c_dist, f_dist = color_sig_distance(int(sig1), int(sig2))
         max_rgb_diff = 80.0 if copy_var else 45.0
@@ -188,10 +246,10 @@ def are_burst_pair(
     if dist <= base_max_dist:
         return True
 
-    fn_seq = are_filenames_sequential(fn1, fn2)
+    fn_seq = _features_sequential(f1, f2)
 
-    cat1 = item1.get("figure_category")
-    cat2 = item2.get("figure_category")
+    cat1 = f1.category
+    cat2 = f2.category
     same_cat = bool(cat1 and cat2 and cat1 == cat2)
 
     bonus = 0
@@ -202,8 +260,27 @@ def are_burst_pair(
     if same_cat and (fn_seq or time_prox):
         bonus += 1
 
-    allowed_dist = min(base_max_dist + bonus, 21)
+    allowed_dist = min(base_max_dist + bonus, _MAX_BONUS_DIST)
     return dist <= allowed_dist
+
+
+def are_burst_pair(
+    item1: dict,
+    item2: dict,
+    base_max_dist: int = 15,
+    time_window_sec: int = 180,
+    max_session_gap_sec: int = 600,
+) -> bool:
+    """Determine if two photos belong to the same burst sequence using a hybrid
+    perceptual hash, orientation/color signature, filename sequentiality, and EXIF capture metadata model.
+    """
+    return _features_burst_pair(
+        _BurstFeatures(item1),
+        _BurstFeatures(item2),
+        base_max_dist=base_max_dist,
+        time_window_sec=time_window_sec,
+        max_session_gap_sec=max_session_gap_sec,
+    )
 
 
 def cluster_burst_groups(analyses: list[dict], max_hamming_dist: int = 15) -> list[dict]:
@@ -217,18 +294,27 @@ def cluster_burst_groups(analyses: list[dict], max_hamming_dist: int = 15) -> li
     pair_ok = [[False] * n for _ in range(n)]
     candidate_pairs: list[tuple[int, int, int, int]] = []
 
+    features = [_BurstFeatures(item) for item in analyses]
+    # No pair farther apart than this can pass are_burst_pair, so skip the full test for it.
+    dist_limit = max(max_hamming_dist, _MAX_BONUS_DIST)
+
     for i in range(n):
+        fi = features[i]
+        hi = fi.dhash
+        if hi is None:
+            continue
         for j in range(i + 1, n):
-            if are_burst_pair(analyses[i], analyses[j], base_max_dist=max_hamming_dist):
+            fj = features[j]
+            hj = fj.dhash
+            if hj is None:
+                continue
+            dist = bin(hi ^ hj).count("1")
+            if dist > dist_limit:
+                continue
+            if _features_burst_pair(fi, fj, base_max_dist=max_hamming_dist):
                 pair_ok[i][j] = True
                 pair_ok[j][i] = True
-                h1 = analyses[i].get("dhash")
-                h2 = analyses[j].get("dhash")
-                dist = bin(h1 ^ h2).count("1") if (h1 is not None and h2 is not None) else 64
-                fn_seq = are_filenames_sequential(
-                    analyses[i].get("filename", ""),
-                    analyses[j].get("filename", ""),
-                )
+                fn_seq = _features_sequential(fi, fj)
                 candidate_pairs.append((0 if fn_seq else 1, dist, i, j))
 
     # Sort pairs by strongest bond first: sequential/copy filenames first, then lowest Hamming distance
