@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import json
 import re
 import unittest
 from pathlib import Path
+
+from app.web.handlers import DASHBOARD_HTML, extract_dashboard_assets
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -10,22 +13,20 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 class FrontendIntegrityTests(unittest.TestCase):
     def setUp(self):
         self.html = (PROJECT_ROOT / "templates/index.html").read_text(encoding="utf-8")
-        js_files = [
-            PROJECT_ROOT / "static/js/api.js",
-            PROJECT_ROOT / "static/js/tag_filter.js",
-            PROJECT_ROOT / "static/js/crop_viewer.js",
-            PROJECT_ROOT / "static/js/tournament.js",
-            PROJECT_ROOT / "static/js/blind_rating.js",
-            PROJECT_ROOT / "static/js/calibration.js",
-            PROJECT_ROOT / "static/js/tag_insights.js",
-            PROJECT_ROOT / "static/js/modals.js",
-            PROJECT_ROOT / "static/js/rating_advice.js",
-            PROJECT_ROOT / "static/js/reanalyze.js",
-            PROJECT_ROOT / "static/js/growth_timeline.js",
-            PROJECT_ROOT / "static/js/detail_modal.js",
-            PROJECT_ROOT / "static/dashboard.js",
-        ]
+        self.css_rel_paths, self.js_rel_paths = extract_dashboard_assets(self.html)
+        js_files = [PROJECT_ROOT / rel for rel in self.js_rel_paths]
         self.js = "\n".join(p.read_text(encoding="utf-8") for p in js_files if p.is_file())
+
+    def test_ssot_assets_exist_and_dashboard_html_inlines_them(self):
+        self.assertGreaterEqual(len(self.css_rel_paths), 1)
+        self.assertGreaterEqual(len(self.js_rel_paths), 10)
+        for rel in self.css_rel_paths + self.js_rel_paths:
+            self.assertTrue((PROJECT_ROOT / rel).is_file(), f"Asset declared in index.html does not exist: {rel}")
+        self.assertIn("static/editorial.css", self.css_rel_paths)
+        self.assertIn("static/js/calibration.js", self.js_rel_paths)
+        self.assertIn("--header-h", DASHBOARD_HTML)
+        self.assertIn("computeCalibrationModel", DASHBOARD_HTML)
+        self.assertIn(".cal-scatter-wrap", DASHBOARD_HTML)
 
     def test_dom_ids_exist(self):
         ids = set(re.findall(r"document\.getElementById\(['\"]([a-zA-Z0-9_-]+)['\"]\)", self.js))
@@ -61,24 +62,11 @@ class FrontendIntegrityTests(unittest.TestCase):
         if not node_bin:
             self.skipTest("node binary not found on system")
 
-        eval_script = r"""
-const vm = require('vm');
-const fs = require('fs');
-
-const files = [
-  'static/js/api.js',
-  'static/js/tag_filter.js',
-  'static/js/crop_viewer.js',
-  'static/js/tournament.js',
-  'static/js/blind_rating.js',
-  'static/js/tag_insights.js',
-  'static/js/modals.js',
-  'static/js/rating_advice.js',
-  'static/js/reanalyze.js',
-  'static/js/growth_timeline.js',
-  'static/js/detail_modal.js',
-  'static/dashboard.js'
-];
+        eval_script = (
+            "const vm = require('vm');\n"
+            "const fs = require('fs');\n\n"
+            f"const files = {json.dumps(self.js_rel_paths)};\n\n"
+            r"""
 
 const mockElements = {
   'gallery-grid': { style: {} },
@@ -428,6 +416,7 @@ if (mockElements['upload-sample-count'].disabled !== true || mockElements['uploa
 
 process.stdout.write('OK');
 """
+        )
         res = subprocess.run(
             [node_bin, "-e", eval_script],
             cwd=str(PROJECT_ROOT),

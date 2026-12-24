@@ -118,54 +118,35 @@ def load_template_file(rel_path: str) -> str:
     return path.read_text(encoding="utf-8") if path.is_file() else ""
 
 
-_INDEX_HTML = load_template_file("templates/index.html")
-_DASHBOARD_CSS = load_template_file("static/dashboard.css")
-_API_JS = load_template_file("static/js/api.js")
-_TAG_FILTER_JS = load_template_file("static/js/tag_filter.js")
-_CROP_VIEWER_JS = load_template_file("static/js/crop_viewer.js")
-_TOURNAMENT_JS = load_template_file("static/js/tournament.js")
-_BLIND_RATING_JS = load_template_file("static/js/blind_rating.js")
-_CALIBRATION_JS = load_template_file("static/js/calibration.js")
-_TAG_INSIGHTS_JS = load_template_file("static/js/tag_insights.js")
-_MODALS_JS = load_template_file("static/js/modals.js")
-_RATING_ADVICE_JS = load_template_file("static/js/rating_advice.js")
-_REANALYZE_JS = load_template_file("static/js/reanalyze.js")
-_GROWTH_TIMELINE_JS = load_template_file("static/js/growth_timeline.js")
-_DETAIL_MODAL_JS = load_template_file("static/js/detail_modal.js")
-_DASHBOARD_JS = load_template_file("static/dashboard.js")
-DASHBOARD_HTML = (
-    _INDEX_HTML
-    + "\n<style>\n"
-    + _DASHBOARD_CSS
-    + "\n</style>\n"
-    + "\n<script>\n"
-    + _API_JS
-    + "\n"
-    + _TAG_FILTER_JS
-    + "\n"
-    + _CROP_VIEWER_JS
-    + "\n"
-    + _TOURNAMENT_JS
-    + "\n"
-    + _BLIND_RATING_JS
-    + "\n"
-    + _CALIBRATION_JS
-    + "\n"
-    + _TAG_INSIGHTS_JS
-    + "\n"
-    + _MODALS_JS
-    + "\n"
-    + _RATING_ADVICE_JS
-    + "\n"
-    + _REANALYZE_JS
-    + "\n"
-    + _GROWTH_TIMELINE_JS
-    + "\n"
-    + _DETAIL_MODAL_JS
-    + "\n"
-    + _DASHBOARD_JS
-    + "\n</script>\n"
-)
+_STATIC_CSS_RE = re.compile(r'<link[^>]+href=["\']/static/([^"\']+\.css)["\']', re.IGNORECASE)
+_STATIC_JS_RE = re.compile(r'<script[^>]+src=["\']/static/([^"\']+\.js)["\']', re.IGNORECASE)
+
+
+def extract_dashboard_assets(index_html: str | None = None) -> tuple[list[str], list[str]]:
+    """Extract ordered (css_rel_paths, js_rel_paths) from templates/index.html as SSOT."""
+    html = index_html if index_html is not None else load_template_file("templates/index.html")
+    css_paths = [f"static/{m}" for m in _STATIC_CSS_RE.findall(html)]
+    js_paths = [f"static/{m}" for m in _STATIC_JS_RE.findall(html)]
+    return css_paths, js_paths
+
+
+def build_dashboard_html() -> str:
+    """Assemble standalone fallback HTML using templates/index.html asset declarations."""
+    index_html = load_template_file("templates/index.html")
+    css_paths, js_paths = extract_dashboard_assets(index_html)
+    css_bundle = "\n".join(load_template_file(p) for p in css_paths)
+    js_bundle = "\n".join(load_template_file(p) for p in js_paths)
+    return (
+        index_html
+        + "\n<style>\n"
+        + css_bundle
+        + "\n</style>\n\n<script>\n"
+        + js_bundle
+        + "\n</script>\n"
+    )
+
+
+DASHBOARD_HTML = build_dashboard_html()
 
 
 def _get_file_sha256(path: Path) -> str:
