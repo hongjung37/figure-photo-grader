@@ -757,9 +757,8 @@ function renderModelFilterChips() {
     </button>
   `;
   entries.forEach(([key, cnt]) => {
-    const safeJsKey = key.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
     html += `
-      <button type="button" class="filter-btn slim-btn model-btn ${currentModelFilter === key ? 'active' : ''}" data-model-val="${escapeHtml(key)}" onclick="setModelFilter('${safeJsKey}')">
+      <button type="button" class="filter-btn slim-btn model-btn ${currentModelFilter === key ? 'active' : ''}" data-model-val="${escapeHtml(key)}" onclick="setModelFilter(this.dataset.modelVal)">
         ${escapeHtml(key)} <span style="opacity:0.7;">${cnt}</span>
       </button>
     `;
@@ -813,9 +812,8 @@ function renderPromptFilterChips() {
   `;
   entries.forEach(([key, cnt]) => {
     const label = key === 'legacy' ? '미기록' : key;
-    const safeJsKey = key.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
     html += `
-      <button type="button" class="filter-btn slim-btn prompt-btn ${currentPromptFilter === key ? 'active' : ''}" data-prompt-val="${escapeHtml(key)}" onclick="setPromptFilter('${safeJsKey}')">
+      <button type="button" class="filter-btn slim-btn prompt-btn ${currentPromptFilter === key ? 'active' : ''}" data-prompt-val="${escapeHtml(key)}" onclick="setPromptFilter(this.dataset.promptVal)">
         ${escapeHtml(label)} <span style="opacity:0.7;">${cnt}</span>
       </button>
     `;
@@ -1267,7 +1265,7 @@ function renderMosaicTile(item) {
         <div class="ed-tile-title">${escapeHtml(item.filename)}</div>
         ${metaParts.length ? `<div class="ed-tile-meta">${metaParts.join(' · ')}</div>` : ''}
         ${showStackExpand ? `
-          <button type="button" class="ed-tile-stack-btn" onclick="toggleExpandBurstGroup('${escapeHtml(item.burst_group_id)}', event)">
+          <button type="button" class="ed-tile-stack-btn" data-burst-id="${escapeHtml(item.burst_group_id)}" onclick="toggleExpandBurstGroup(this.dataset.burstId, event)">
             ${expandedBurstGroups.has(item.burst_group_id) ? 'B컷 접기 ▲' : `B컷 ${item.burst_total - 1}장 펼치기 ▼`}
           </button>
         ` : ''}
@@ -1371,7 +1369,7 @@ function renderGalleryCard(item) {
         ${currentBurstFilter === 'stack' && item.is_burst && item.is_best_pick ? `
           <div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);display:flex;justify-content:space-between;align-items:center;" onclick="event.stopPropagation()">
             <span style="font-size:0.72rem;color:var(--muted);">연사 묶음 (${item.burst_total}장)</span>
-            <button class="filter-btn slim-btn" onclick="toggleExpandBurstGroup('${escapeHtml(item.burst_group_id)}', event)">
+            <button class="filter-btn slim-btn" data-burst-id="${escapeHtml(item.burst_group_id)}" onclick="toggleExpandBurstGroup(this.dataset.burstId, event)">
               ${expandedBurstGroups.has(item.burst_group_id) ? 'B컷 접기 ▲' : `B컷 ${item.burst_total - 1}장 펼치기 ▼`}
             </button>
           </div>

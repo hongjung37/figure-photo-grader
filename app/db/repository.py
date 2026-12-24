@@ -652,7 +652,10 @@ def update_analysis(
     prompt_version: str | None = None,
     prompt_hash: str | None = None,
 ) -> dict[str, Any] | None:
-    """Update model and complete analysis JSON for an existing record, re-syncing tags."""
+    """Update model and complete analysis JSON for an existing record, re-syncing tags.
+
+    Returns None without writing anything when the record does not exist.
+    """
     from app.prompts.grader_prompts import get_grader_prompt_meta
 
     mode = getattr(analysis, "analysis_mode", "full") or "full"
@@ -667,10 +670,12 @@ def update_analysis(
         connection.execute("PRAGMA foreign_keys = ON")
         ensure_history_table(connection)
         _archive_current_analysis(connection, record_id, now_iso)
-        connection.execute(
+        cursor = connection.execute(
             "UPDATE photo_analyses SET model = ?, analysis_json = ?, created_at = ?, prompt_version = ?, prompt_hash = ? WHERE id = ?",
             (model, analysis.model_dump_json(), now_iso, eff_prompt_version, eff_prompt_hash, record_id),
         )
+        if cursor.rowcount == 0:
+            return None
         sync_analysis_tags(connection, record_id, analysis.aesthetic_tags)
     return get_analysis_by_id(database, record_id)
 

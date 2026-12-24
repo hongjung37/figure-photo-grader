@@ -83,7 +83,8 @@ function renderCompareToolbar(a, b, dataList) {
           const isCurrent = (g.items.some(it => it.id === a.id) && g.items.some(it => it.id === b.id));
           return `
             <button type="button" class="ed-cmp-burst-chip ${isCurrent ? 'active' : ''}"
-                    onclick="loadBurstPairToCompare('${_cmpEscapeHtml(g.id)}')"
+                    data-burst-id="${_cmpEscapeHtml(g.id)}"
+                    onclick="loadBurstPairToCompare(this.dataset.burstId)"
                     title="${_cmpEscapeHtml(g.items[0].filename)} 외 ${g.items.length - 1}장 — 상위 2장 즉시 비교">
               세트 ${idx + 1} · ${g.items.length}장
             </button>

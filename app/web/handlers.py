@@ -421,11 +421,12 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
         self._send_json_ok(data)
 
     def _handle_get_history(self, path: str) -> None:
-        try:
-            record_id = int(path.rsplit("/", 1)[-1])
-        except ValueError:
+        # 18 digits always fit SQLite's 64-bit integer, so larger IDs are rejected here too.
+        match = re.fullmatch(r"/api/history/([0-9]{1,18})", path)
+        if not match:
             self._send_json_error(HTTPStatus.BAD_REQUEST, "잘못된 레코드 ID입니다.")
             return
+        record_id = int(match.group(1))
         self._send_json_ok({
             "success": True,
             "id": record_id,

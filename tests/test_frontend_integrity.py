@@ -443,6 +443,81 @@ process.stdout.write('OK');
         self.assertIn("safeBlindEscape(item.final_reason)", blind_code)
         self.assertNotIn("${item.photo_filename || '사진'}", blind_code)
 
+    def test_filter_buttons_keep_untrusted_values_out_of_inline_handlers(self):
+        """Model, prompt, burst and tag values reach handlers through escaped data-* attributes only."""
+        import shutil
+        import subprocess
+        from html.parser import HTMLParser
+
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node binary not found on system")
+
+        evil = """x" onmouseover="alert(1)' );alert(2)//\\<img src=x onerror=alert(3)>"""
+        harness = r"""
+const fs = require('fs'); const vm = require('vm');
+const [filesJson, evil] = process.argv.slice(1);
+const els = {};
+const ids = ['model-filter-chips', 'prompt-filter-chips', 'quick-popular-tags', 'tag-select-box', 'compare-toolbar'];
+ids.forEach(id => { els[id] = { innerHTML: '', style: {} }; });
+const ctx = vm.createContext({
+  window: { addEventListener() {} }, navigator: {}, console,
+  document: { getElementById: id => els[id] || null, querySelector: () => null, querySelectorAll: () => [], addEventListener() {} },
+  fetch: () => Promise.resolve({ json: () => Promise.resolve([]) }),
+});
+JSON.parse(filesJson).forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), ctx));
+const item = (id, best) => ({
+  id, filename: 'a.jpg', model: evil, prompt_version: evil, final_score: 8, composition_score: 8, lighting_score: 8,
+  color_score: 8, technique_score: 8, is_burst: true, is_best_pick: best, burst_group_id: evil, burst_total: 2,
+  aesthetic_tags: { color_tone: [evil] }, strengths: [], improvements: [], exif: {}, final_reason: '', figure_category: '',
+  created_at: '2026-12-01T00:00:00+00:00',
+});
+ctx.__items = [item(1, true), item(2, false)];
+vm.runInContext(`allData = __items; currentBurstFilter = 'stack';
+  window.ModelSettings = null; // the raw model name is used when no badge formatter is available
+  renderModelFilterChips(); renderPromptFilterChips(); populateTagSelectorAndQuickTags();
+  renderCompareToolbar(__items[0], __items[1], __items);
+  __cards = [renderMosaicTile(__items[0], 0), renderGalleryCard(__items[0], 0)];`, ctx);
+const out = Object.fromEntries(ids.map(id => [id, els[id].innerHTML]));
+out.mosaic = ctx.__cards[0]; out.review = ctx.__cards[1];
+process.stdout.write(JSON.stringify(out));
+"""
+        res = subprocess.run(
+            [node_bin, "-e", harness, json.dumps(self.js_rel_paths), evil],
+            cwd=str(PROJECT_ROOT), capture_output=True, text=True, encoding="utf-8",
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+
+        class Collector(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.tags = []
+
+            def handle_starttag(self, tag, attrs):
+                self.tags.append((tag, dict(attrs)))
+
+        expected = {
+            "model-filter-chips": ("data-model-val", "setModelFilter(this.dataset.modelVal)"),
+            "prompt-filter-chips": ("data-prompt-val", "setPromptFilter(this.dataset.promptVal)"),
+            "quick-popular-tags": ("data-tag", "toggleTagFilter(this.dataset.tag)"),
+            "tag-select-box": ("value", None),
+            "compare-toolbar": ("data-burst-id", "loadBurstPairToCompare(this.dataset.burstId)"),
+            "mosaic": ("data-burst-id", "toggleExpandBurstGroup(this.dataset.burstId, event)"),
+            "review": ("data-burst-id", "toggleExpandBurstGroup(this.dataset.burstId, event)"),
+        }
+        for name, markup in json.loads(res.stdout).items():
+            with self.subTest(surface=name):
+                parser = Collector()
+                parser.feed(markup)
+                attr, handler = expected[name]
+                carriers = [a for _, a in parser.tags if a.get(attr) == evil]
+                self.assertTrue(carriers, f"{attr} did not round-trip the raw value")
+                self.assertEqual(carriers[0].get("onclick"), handler)
+                for _, attrs in parser.tags:
+                    self.assertNotIn("onmouseover", attrs)
+                    self.assertNotIn("onerror", attrs)
+                    self.assertNotIn("alert(", attrs.get("onclick") or "")
+
 
 if __name__ == "__main__":
     unittest.main()

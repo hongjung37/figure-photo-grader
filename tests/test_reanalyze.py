@@ -133,6 +133,7 @@ class ReanalyzeFeatureTests(unittest.TestCase):
         self.assertEqual(res["cross_check_opinion"]["composition_critique"], "중앙 집중형으로 시선 유도가 좋음")
 
     def test_reanalysis_archives_previous_evaluation(self):
+        import sqlite3
         from app.db import delete_analyses, get_all_analyses, get_analysis_history
 
         photo = _make_dummy_photo()
@@ -175,6 +176,11 @@ class ReanalyzeFeatureTests(unittest.TestCase):
         self.assertIsNone(update_analysis(self.db_path, 99999, "gpt-6-luna", _make_dummy_analysis()))
         self.assertEqual(get_analysis_history(self.db_path, 99999), [])
 
+        with sqlite3.connect(self.db_path) as conn:
+            orphan_tags = conn.execute("SELECT COUNT(*) FROM photo_analysis_tags WHERE analysis_id = 99999").fetchone()[0]
+        conn.close()
+        self.assertEqual(orphan_tags, 0)
+
         # Deleting the photo removes its history too.
         self.assertEqual(delete_analyses(self.db_path, [record_id]), [record_id])
         self.assertEqual(get_analysis_history(self.db_path, record_id), [])
@@ -216,9 +222,10 @@ class ReanalyzeFeatureTests(unittest.TestCase):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/history/424242") as resp:
                 self.assertEqual(json.loads(resp.read().decode("utf-8"))["history"], [])
 
-            with self.assertRaises(urllib.error.HTTPError) as ctx:
-                urllib.request.urlopen(f"http://127.0.0.1:{port}/api/history/not-a-number")
-            self.assertEqual(ctx.exception.code, 400)
+            for bad in ("not-a-number", "", "-1", "1_0", f"extra/{record_id}", f"{record_id}/", "9" * 30):
+                with self.subTest(bad=bad), self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(f"http://127.0.0.1:{port}/api/history/{bad}")
+                self.assertEqual(ctx.exception.code, 400)
         finally:
             server.shutdown()
             server.server_close()

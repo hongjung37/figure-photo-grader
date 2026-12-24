@@ -243,8 +243,8 @@
         <div class="adv-filter-cell">
           <span class="slim-section-label">연사 선별:</span>
           <button class="filter-btn slim-btn active burst-btn" data-burst-val="all" onclick="setBurstFilter('all', this)">전체 컷</button>
-          <button class="filter-btn slim-btn burst-btn" data-burst-val="best_only" onclick="setBurstFilter('best_only', this)" style="color:#065f46;">👑 Best Pick만</button>
-          <button class="filter-btn slim-btn burst-btn" data-burst-val="stack" onclick="setBurstFilter('stack', this)" style="color:#0369a1;">🗂️ 연사 묶기(Stack)</button>
+          <button class="filter-btn slim-btn burst-btn" data-burst-val="best_only" onclick="setBurstFilter('best_only', this)" style="color:var(--pos);">👑 Best Pick만</button>
+          <button class="filter-btn slim-btn burst-btn" data-burst-val="stack" onclick="setBurstFilter('stack', this)" style="color:var(--blue);">🗂️ 연사 묶기(Stack)</button>
           <div style="display:inline-flex;align-items:center;gap:4px;background:var(--filter-btn-bg);padding:2px 8px;border-radius:8px;border:1px solid var(--line);">
             <span style="font-size:0.72rem;font-weight:700;color:var(--muted);">감도:</span>
             <select id="burst-dist-select" class="select-input" style="padding:1px 4px;font-size:0.73rem;height:auto;border:none;background:transparent;font-weight:700;color:#0284c7;cursor:pointer;" onchange="changeBurstSensitivity(this.value)">
