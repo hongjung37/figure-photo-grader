@@ -51,6 +51,14 @@ const ModelSettings = {
     return this.save({ [taskKey]: modelValue });
   },
 
+  // Company label for a second-opinion score.
+  providerLabel(modelStr) {
+    const s = String(modelStr || '');
+    if (/gemini/i.test(s)) return 'Gemini';
+    if (/claude|opus/i.test(s)) return 'Claude';
+    return 'OpenAI';
+  },
+
   formatBadge(modelStr) {
     if (!modelStr) return '';
     const s = String(modelStr).toLowerCase();
@@ -62,6 +70,7 @@ const ModelSettings = {
       else if (s.includes('3.5')) gLabel = 'Lite 3.5';
       return `🤝 ${gLabel} + Luna`;
     }
+    if (s.includes('opus-5-6')) return '✳️ Opus 5.6';
     if (s.includes('luna')) return '🌙 GPT-6 Luna';
     if (s.includes('hydrogen') || s === '4-hydrogen') return '⚛️ 4 Hydrogen';
     if (s.includes('3.8') || s === 'pro') return '💎 Flash 3.8';

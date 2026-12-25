@@ -19,12 +19,12 @@ function _formatCapturedAt(value) {
   return `촬영 ${date.toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'medium' })}`;
 }
 
-function renderCrossCheckOpinion(op) {
+function renderCrossCheckOpinion(op, mainModel) {
   if (!op) return '';
   const modelName = op.model || '';
   const isGemini = /gemini/i.test(modelName);
-  const providerLabel = isGemini ? 'Gemini' : 'OpenAI';
-  const mainProviderLabel = isGemini ? 'OpenAI' : 'Gemini';
+  const providerLabel = ModelSettings.providerLabel(modelName);
+  const mainProviderLabel = mainModel ? ModelSettings.providerLabel(mainModel) : (isGemini ? 'OpenAI' : 'Gemini');
   const defaultModelName = isGemini ? 'Gemini Flash-Lite' : 'GPT-6 Luna';
 
   // Subscores: check direct fields first, then fallback to parsing older legacy bracket strings
@@ -213,8 +213,7 @@ function openDetailModal(id) {
       const ccAfter = reanalyzeDiff.newLunaScore != null ? `${reanalyzeDiff.newLunaScore.toFixed(1)}점` : '-';
       const ccBefore = reanalyzeDiff.prevLunaScore != null ? `${reanalyzeDiff.prevLunaScore.toFixed(1)}점` : '없음';
       const ccModel = (item.cross_check_opinion && item.cross_check_opinion.model) || '';
-      const isCcGemini = /gemini/i.test(ccModel);
-      const ccProv = isCcGemini ? 'Gemini' : 'OpenAI';
+      const ccProv = ModelSettings.providerLabel(ccModel);
       reanalyzeBannerHtml = `
         <div style="grid-column: 1 / -1; background: rgba(99,102,241,0.12); border: 1px solid #818cf8; border-radius: 10px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
           <div style="font-size: 0.85rem; color: var(--text);">
@@ -545,7 +544,7 @@ function openDetailModal(id) {
             🔍 현재 모델(${_escapeDetailHtml(fmtModel(item.model))})로 정밀(Full) 분석 실행하기
           </button>
         </div>
-        ${renderCrossCheckOpinion(item.cross_check_opinion)}
+        ${renderCrossCheckOpinion(item.cross_check_opinion, item.model)}
       ` : `
         <!-- 세부 평가 요소별 코멘트 (2x2 그리드 컴팩트 배치) -->
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">
@@ -592,7 +591,7 @@ function openDetailModal(id) {
         </div>
 
         <!-- OpenAI 크로스 체크 독립 비평 의견 (앙상블 시) -->
-        ${renderCrossCheckOpinion(item.cross_check_opinion)}
+        ${renderCrossCheckOpinion(item.cross_check_opinion, item.model)}
 
         <div style="margin-top:8px;">
           <span style="font-size:0.78rem;font-weight:700;color:var(--muted);display:block;margin-bottom:4px;">🏷️ 분위기 & 스타일 태그</span>

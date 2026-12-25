@@ -1318,7 +1318,8 @@ function renderGalleryCard(item) {
   else if (item.review_status === '확인 필요') statusTags.push('<span class="ed-card-flag is-warn">확인 필요</span>');
   if (item.sns_advice) statusTags.push('<span class="ed-card-flag">SNS크롭</span>');
   if (item.cross_check_opinion) {
-    const ccProv = /gemini/i.test(item.cross_check_opinion.model || '') ? 'Gemini' : 'OpenAI';
+    const ccModel = item.cross_check_opinion.model || '';
+    const ccProv = ccModel ? escapeHtml(getItemModelFilterKey({ model: ccModel })) : ModelSettings.providerLabel(ccModel);
     statusTags.push(`<span class="ed-card-flag">${ccProv} ${Number(item.cross_check_opinion.score).toFixed(1)}</span>`);
   }
 

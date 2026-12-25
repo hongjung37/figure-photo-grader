@@ -62,7 +62,7 @@ function renderReanalyzePanel(item) {
   const isMainOpenAI = mainModel.startsWith('gpt') || mainModel.includes('luna');
   const counterpartProv = isMainOpenAI ? 'Gemini' : 'OpenAI';
   const counterpartModelName = isMainOpenAI ? 'Flash-Lite 3.5' : 'GPT-6 Luna';
-  const mainProv = isMainOpenAI ? 'OpenAI' : 'Gemini';
+  const mainProv = window.ModelSettings ? window.ModelSettings.providerLabel(item.model) : (isMainOpenAI ? 'OpenAI' : 'Gemini');
   const hasCrossCheck = Boolean(item.cross_check_opinion);
   const savedTier = (window.ModelSettings && window.ModelSettings.get('photo_grading')) || 'standard';
   const currentModelBadge = (window.ModelSettings && item.model)
